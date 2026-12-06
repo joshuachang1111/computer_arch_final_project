@@ -1,0 +1,33 @@
+# Makefile for cachesim
+#   make          編譯 → bin/cachesim
+#   make sanity   編譯並跑 sanity 驗證
+#   make clean    清除編譯產物
+
+CXX      ?= g++
+CXXFLAGS ?= -std=c++11 -O2 -Wall -Wextra -pedantic
+TARGET   := bin/cachesim
+
+SRCS := $(wildcard src/*.cpp) $(wildcard src/policies/*.cpp)
+OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
+DEPS := $(OBJS:.o=.d)
+
+.PHONY: all clean sanity
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+# -MMD -MP：自動產生標頭檔相依，改 .h 會自動重編相關的 .cpp
+build/%.o: src/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+sanity: $(TARGET)
+	./scripts/run_sanity.sh
+
+clean:
+	rm -rf build bin
+
+-include $(DEPS)

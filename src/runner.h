@@ -1,0 +1,32 @@
+// runner.h
+// [Experiment Driver] 執行實驗：每組 (trace, config, policy) 都建立全新的 Cache，
+// 保證「每次實驗都從空 cache 和全新 policy 狀態開始」。
+#ifndef CACHESIM_RUNNER_H
+#define CACHESIM_RUNNER_H
+
+#include "cli.h"
+#include "config.h"
+#include "stats.h"
+#include "trace.h"
+
+#include <ostream>
+#include <string>
+
+struct RunResult {
+    std::string traceName;
+    uint64_t    traceRecords = 0;
+    CacheConfig config;
+    std::string indexing;
+    std::string policy;
+    Stats       stats;
+};
+
+// 跑一次實驗。verboseOut 不是 nullptr 時，逐筆印出每次存取的 hit/miss。
+RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
+                        const std::string& policyName, const std::string& indexingName,
+                        std::ostream* verboseOut);
+
+// 依照命令列參數跑完所有 (trace × policy) 組合並輸出結果。回傳 process exit code。
+int runFromOptions(const Options& opt);
+
+#endif

@@ -1,0 +1,15 @@
+# 編譯產物
+build/
+bin/
+
+# 繳交用的壓縮檔
+*.tar.gz
+
+# 課程提供的 benchmark 不放進 repo（放在 ../cache_benchmarks_student）
+cache_benchmarks_student/
+*.trace
+
+# 系統與編輯器檔案
+.DS_Store
+.vscode/
+.idea/
