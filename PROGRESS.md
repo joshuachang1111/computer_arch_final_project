@@ -102,7 +102,16 @@ util.{h,cpp}        字串小工具
 
 ---
 
+## 版本管理
+- GitHub：`joshuachang1111/computer_arch_final_project`（branch `main`），repo 根目錄就是 `cache_sim/`
+- 課程教材（規格、投影片、benchmarks）**不放進 repo**
+- 規則：每次更新先告知內容，**經你同意才 push**
+
+## nthucad 注意事項
+- 伺服器公告：**禁止在 nthucad 上使用 AI agent（包含 Claude Code），也禁止讓 AI 透過 SSH 連線**
+  → AI 只在本機協助開發；上傳、編譯、Demo 都由我親手操作
+- 運算主機是 CentOS 7.9（預設 gcc 4.8.5）和 Rocky 8.10 → 程式維持 C++11
+
 ## 待辦和備忘
-- [ ] 確認 nthucad 上的 `g++ --version`（目前用 C++11 寫，已避開較新的語法）
+- [ ] 在 nthucad 上親手執行 `g++ --version`，確認編譯器版本
 - [ ] 問清楚繳交期限、學號
-- [ ] 決定要不要用 git 管理版本
