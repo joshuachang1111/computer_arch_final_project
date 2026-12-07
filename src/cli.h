@@ -8,7 +8,7 @@
 #include <vector>
 
 struct Options {
-    std::string configPath;                 // -c
+    std::vector<std::string> configPaths;   // -c（可以給多次）
     std::vector<std::string> tracePaths;    // -t（可以給多次）
     std::vector<std::string> policies;      // -p FIFO,LRU,NRU 或 all
     std::string indexing = "LSB";           // -i

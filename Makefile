@@ -1,7 +1,8 @@
 # Makefile for cachesim
 #   make          編譯 → bin/cachesim
-#   make sanity   編譯並跑 sanity 驗證
-#   make clean    清除編譯產物
+#   make sanity       編譯並跑 sanity 驗證
+#   make experiments  跑正式實驗（10 benchmark × 4 config × 全部 policy）
+#   make clean        清除編譯產物
 
 CXX      ?= g++
 CXXFLAGS ?= -std=c++11 -O2 -Wall -Wextra -pedantic
@@ -11,7 +12,7 @@ SRCS := $(wildcard src/*.cpp) $(wildcard src/policies/*.cpp)
 OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all clean sanity
+.PHONY: all clean sanity experiments
 
 all: $(TARGET)
 
@@ -26,6 +27,9 @@ build/%.o: src/%.cpp
 
 sanity: $(TARGET)
 	./scripts/run_sanity.sh
+
+experiments: $(TARGET)
+	./scripts/run_all.sh
 
 clean:
 	rm -rf build bin

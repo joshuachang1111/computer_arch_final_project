@@ -56,16 +56,23 @@ RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
 }
 
 int runFromOptions(const Options& opt) {
-    CacheConfig cfg = loadConfig(opt.configPath);
+    // 先讀完所有 config：任何一個寫錯都會在跑實驗之前就報錯
+    std::vector<CacheConfig> configs;
+    for (const std::string& path : opt.configPaths) configs.push_back(loadConfig(path));
+
     Reporter reporter(std::cout, opt.csv ? Reporter::CSV : Reporter::TEXT, opt.printHeader);
     reporter.begin();
 
+    // 迴圈順序：trace → config → policy
+    // 讀 trace 檔是最慢的步驟，放在最外層，每份 trace 只解析一次
     for (const std::string& tracePath : opt.tracePaths) {
-        Trace trace = loadTrace(tracePath);   // 每份 trace 只解析一次，所有 policy 共用
-        for (const std::string& policy : opt.policies) {
-            RunResult r = runExperiment(trace, cfg, policy, opt.indexing,
-                                        opt.verbose ? &std::cerr : nullptr);
-            reporter.report(r);
+        Trace trace = loadTrace(tracePath);
+        for (const CacheConfig& cfg : configs) {
+            for (const std::string& policy : opt.policies) {
+                RunResult r = runExperiment(trace, cfg, policy, opt.indexing,
+                                            opt.verbose ? &std::cerr : nullptr);
+                reporter.report(r);
+            }
         }
     }
     return 0;

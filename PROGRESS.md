@@ -3,8 +3,8 @@
 > 每完成一個階段就更新這份檔案。最後更新：2026-12-06
 
 ## 目前狀態
-**第 1 階段完成**：模擬器骨架、FIFO/LRU/NRU 都已完成，sanity 9/9 PASS。
-**下一步**：第 2 階段，批次自動化（`run_all.sh`，跑 10 benchmark × policy × config → CSV）。
+**第 2 階段完成**：一個指令就能跑完正式實驗（10 benchmark × 4 config × 3 policy = 120 筆，約 3 秒），跑完會自動檢查結果並印出摘要表。
+**下一步**：第 3 階段，cost model（AMAT、記憶體流量／write-back）。
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | 0 | 專案結構、Makefile | ✅ 完成 |
 | 1 | config/trace 讀取、Cache、FIFO/LRU/NRU、sanity 驗證 | ✅ 完成 |
-| 2 | 批次自動化：`run_all.sh` → `results/*.csv` | ⬜ 未開始 |
+| 2 | 批次自動化：`run_all.sh` → `results/*.csv`，自動檢查和摘要 | ✅ 完成 |
 | 3 | Cost model：misses / AMAT / 記憶體流量（write-back） | ⬜ |
 | 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ⬜ |
 | 5 | 3C miss 分類（compulsory / capacity / conflict） | ⬜ |
@@ -30,8 +30,19 @@
 ```bash
 make              # 編譯 → bin/cachesim
 make sanity       # 跑 sanity 驗證（9 筆，和 expected_results.txt 比對）
+make experiments  # 正式實驗 → results/formal_results.csv，自動檢查 + 摘要表
 make clean
 ```
+
+### 腳本（scripts/）
+| 腳本 | 做什麼 |
+|---|---|
+| `run_sanity.sh` | 3 個 sanity trace × FIFO/LRU/NRU，和標準答案比對 |
+| `run_all.sh` | 10 benchmark × 4 formal config × 全部 policy → `results/formal_results.csv`、`results/run_info.txt` |
+| `check_results.sh` | 不需標準答案的檢查：hits+misses=accesses、access 數和 manifest 一致、1-way 時各 policy 結果相同 |
+| `summarize.sh` | CSV → 每個 config 一張 miss rate 表（`*` 標最低） |
+
+`-c` 和 `-t` 都可以給多次；程式依 trace → config → policy 的順序執行，每份 trace 只讀一次。
 
 ```bash
 # 單一實驗（文字輸出）
@@ -96,9 +107,19 @@ util.{h,cpp}        字串小工具
 | B10 access 數 = manifest 的 2,000,000 | ✅ |
 | 速度：B10（200 萬次存取）× 3 policy | 約 0.4 秒 |
 | 編譯：`-std=c++11 -Wall -Wextra -pedantic` 無警告 | ✅ |
+| 正式實驗 120 筆：hits+misses=accesses、10/10 trace 的 access 數和 manifest 一致 | ✅ |
+| 檢查腳本的反向測試：竄改一筆 hits → 正確回報 FAIL | ✅ |
+| 1-way（direct-mapped）16KiB：FIFO/LRU/NRU 的 misses 完全相同 | ✅ |
 
 ## 初步觀察（之後寫進分析）
-- B01 在 16KiB/4-way 下，三個 policy 都是 **100% miss**：循環存取長度（5、9 個衝突 block）大於 way 數 4，屬於 LRU/FIFO 的經典 thrashing 情境。
+資料來源：`results/formal_results.csv`
+- **B01 循環**：4-way（4KiB、16KiB）三個 policy 都是 **100% miss**，循環長度（5、9 個衝突 block）大於 way 數 → 經典 thrashing。8-way 時降到 2.24% = 224 次 miss，**正好等於 manifest 的 224 個不同 block** → 只剩第一次碰到的 compulsory miss。（9 個的循環在 8-way 沒有 thrash，原因待 3C 分析確認，推測是 config 改變後，那 9 個 block 不再擠在同一個 set。）
+- **LRU 整體最好，NRU 很接近，FIFO 最差**：例如 16KiB 的總 misses：FIFO 2.57M、LRU 2.36M、NRU 2.33M（NRU 小勝，主要贏在 B08）。
+- **B02 掃描汙染**：LRU 在 16KiB 以上都是 38.08% = 3808 次 miss，**正好等於 manifest 的 3808 個不同 block** → 全是 compulsory miss，加容量也救不了。但 FIFO 在 16KiB 是 43.76%，比 LRU 多 → FIFO 會把 hot set 踢掉（不知道它們常被用到）。4KiB 時 LRU 也失守（58.81%）→ 這正是 SRRIP 要解決的情境。
+- **B04 vs B05（矩陣乘法）**：4KiB 時 naive 25.5%、blocked 3.5% → **改寫程式（blocking）的效果遠大於換 policy**。
+- **B09**：4KiB 時 LRU 6.50% 明顯優於 FIFO/NRU 的 8.09%；容量加大後三者相同。
+- **B08**：4KiB 時三個 policy 都約 99% miss（working set 遠大於 cache）；16KiB 時 NRU 35.9% < LRU 37.6% < FIFO 44.3%。
+- **容量夠大時（256KiB），policy 差異幾乎消失** → policy 只有在「cache 裝不下但差一點」的時候才重要。
 
 ---
 
@@ -110,8 +131,10 @@ util.{h,cpp}        字串小工具
 ## nthucad 注意事項
 - 伺服器公告：**禁止在 nthucad 上使用 AI agent（包含 Claude Code），也禁止讓 AI 透過 SSH 連線**
   → AI 只在本機協助開發；上傳、編譯、Demo 都由我親手操作
-- 運算主機是 CentOS 7.9（預設 gcc 4.8.5）和 Rocky 8.10 → 程式維持 C++11
+- 入口機（登入後的那台）：Ubuntu 26.04，**g++ 15.2.0**（2026-12-07 親手確認）
+- 運算主機 ic21～ic56 是 CentOS 7.9（預設 gcc 4.8.5）和 Rocky 8.10 → 程式維持 C++11，兩邊都能編譯
 
 ## 待辦和備忘
-- [ ] 在 nthucad 上親手執行 `g++ --version`，確認編譯器版本
+- [x] 在 nthucad 上親手執行 `g++ --version` → 15.2.0
+- [ ] 在 nthucad 上 clone repo，親手執行 `make sanity`
 - [ ] 問清楚繳交期限、學號

@@ -21,7 +21,7 @@ Options parseArgs(int argc, char** argv) {
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
-        if (a == "-c" || a == "--config")        opt.configPath = takeValue(argc, argv, i);
+        if (a == "-c" || a == "--config")        opt.configPaths.push_back(takeValue(argc, argv, i));
         else if (a == "-t" || a == "--trace")    opt.tracePaths.push_back(takeValue(argc, argv, i));
         else if (a == "-p" || a == "--policy")   policyArg = takeValue(argc, argv, i);
         else if (a == "-i" || a == "--indexing") opt.indexing = takeValue(argc, argv, i);
@@ -33,7 +33,7 @@ Options parseArgs(int argc, char** argv) {
     }
     if (opt.showHelp) return opt;
 
-    if (opt.configPath.empty()) throw std::runtime_error("missing -c <config>");
+    if (opt.configPaths.empty()) throw std::runtime_error("missing -c <config>");
     if (opt.tracePaths.empty()) throw std::runtime_error("missing -t <trace>");
 
     if (toUpper(policyArg) == "ALL") opt.policies = availablePolicies();
@@ -45,10 +45,13 @@ Options parseArgs(int argc, char** argv) {
 }
 
 void printUsage(std::ostream& out) {
-    out << "Usage: cachesim -c <config.org> -t <trace> [-t <trace> ...] [options]\n"
+    out << "Usage: cachesim -c <config.org> [-c ...] -t <trace> [-t ...] [options]\n"
+           "\n"
+           "Runs every (trace x config x policy) combination; each run starts from\n"
+           "an empty cache with fresh policy state.\n"
            "\n"
            "Options:\n"
-           "  -c, --config <file>     cache configuration (.org)\n"
+           "  -c, --config <file>     cache configuration (.org); may be given multiple times\n"
            "  -t, --trace <file>      trace file; may be given multiple times\n"
            "  -p, --policy <list>     comma-separated policies, or 'all' (default: all)\n"
            "  -i, --indexing <name>   set indexing scheme (default: LSB)\n"
