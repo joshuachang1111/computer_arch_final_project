@@ -1,6 +1,7 @@
 # Makefile for cachesim
 #   make          編譯 → bin/cachesim
 #   make sanity       編譯並跑 sanity 驗證
+#   make test         sanity + 手算的 cost model 測試
 #   make experiments  跑正式實驗（10 benchmark × 4 config × 全部 policy）
 #   make clean        清除編譯產物
 
@@ -12,7 +13,7 @@ SRCS := $(wildcard src/*.cpp) $(wildcard src/policies/*.cpp)
 OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all clean sanity experiments
+.PHONY: all clean sanity test experiments
 
 all: $(TARGET)
 
@@ -27,6 +28,10 @@ build/%.o: src/%.cpp
 
 sanity: $(TARGET)
 	./scripts/run_sanity.sh
+
+test: $(TARGET)
+	./scripts/run_sanity.sh
+	./scripts/run_tests.sh
 
 experiments: $(TARGET)
 	./scripts/run_all.sh

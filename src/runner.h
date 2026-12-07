@@ -6,6 +6,7 @@
 
 #include "cli.h"
 #include "config.h"
+#include "cost_model.h"
 #include "stats.h"
 #include "trace.h"
 
@@ -19,12 +20,14 @@ struct RunResult {
     std::string indexing;
     std::string policy;
     Stats       stats;
+    CostParams  costParams;
+    CostReport  cost;
 };
 
 // 跑一次實驗。verboseOut 不是 nullptr 時，逐筆印出每次存取的 hit/miss。
 RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
                         const std::string& policyName, const std::string& indexingName,
-                        std::ostream* verboseOut);
+                        const CostParams& costParams, std::ostream* verboseOut);
 
 // 依照命令列參數跑完所有 (trace × policy) 組合並輸出結果。回傳 process exit code。
 int runFromOptions(const Options& opt);

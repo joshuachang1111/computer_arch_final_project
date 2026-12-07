@@ -31,7 +31,7 @@ void printAccess(std::ostream& out, uint64_t idx, const Access& a, const AccessR
 
 RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
                         const std::string& policyName, const std::string& indexingName,
-                        std::ostream* verboseOut) {
+                        const CostParams& costParams, std::ostream* verboseOut) {
     // 每次實驗都建立全新的 cache 與 policy → 不會殘留上一次的狀態
     Cache cache(cfg, createIndexer(indexingName, cfg), createPolicy(policyName));
 
@@ -52,6 +52,8 @@ RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
         if (verboseOut) printAccess(*verboseOut, i + 1, a, r, cfg.offsetBits);
     }
     result.stats.dirtyAtEnd = cache.countDirtyLines();
+    result.costParams = costParams;
+    result.cost = evaluateCost(result.stats, cfg, costParams);
     return result;
 }
 
@@ -69,7 +71,7 @@ int runFromOptions(const Options& opt) {
         Trace trace = loadTrace(tracePath);
         for (const CacheConfig& cfg : configs) {
             for (const std::string& policy : opt.policies) {
-                RunResult r = runExperiment(trace, cfg, policy, opt.indexing,
+                RunResult r = runExperiment(trace, cfg, policy, opt.indexing, opt.cost,
                                             opt.verbose ? &std::cerr : nullptr);
                 reporter.report(r);
             }

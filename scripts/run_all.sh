@@ -7,6 +7,7 @@
 #   ./scripts/run_all.sh                 # 結果寫到 results/formal_results.csv
 #   POLICIES=FIFO,LRU ./scripts/run_all.sh
 #   BENCH_DIR=/path/to/cache_benchmarks_student ./scripts/run_all.sh
+#   COST_ARGS="--miss-penalty 200 --wb-penalty 50" ./scripts/run_all.sh   # 改 cost 參數
 #
 # 產生的檔案：
 #   results/formal_results.csv   每一列 = 一次實驗 (trace, config, policy)
@@ -17,6 +18,7 @@ cd "$(dirname "$0")/.."
 
 BENCH_DIR="${BENCH_DIR:-../cache_benchmarks_student}"
 POLICIES="${POLICIES:-all}"
+COST_ARGS="${COST_ARGS:-}"      # 空白 = 用預設 cost 參數（hit 1、miss 100、writeback 100）
 OUT_DIR="results"
 OUT_CSV="$OUT_DIR/formal_results.csv"
 INFO="$OUT_DIR/run_info.txt"
@@ -47,7 +49,8 @@ for t in "$BENCH_DIR"/benchmarks/B*.trace; do ARGS+=(-t "$t"); done
 mkdir -p "$OUT_DIR"
 echo "[2/4] 執行實驗：$(ls "$BENCH_DIR"/benchmarks/B*.trace | wc -l | tr -d ' ') benchmarks × ${#CONFIGS[@]} configs × policies=$POLICIES"
 start=$(date +%s)
-"$SIM" "${ARGS[@]}" -p "$POLICIES" --csv > "$OUT_CSV"
+# shellcheck disable=SC2086  # COST_ARGS 要拆成多個參數
+"$SIM" "${ARGS[@]}" -p "$POLICIES" $COST_ARGS --csv > "$OUT_CSV"
 end=$(date +%s)
 echo "      完成，耗時 $((end - start)) 秒 → $OUT_CSV ($(($(wc -l < "$OUT_CSV") - 1)) 筆)"
 
@@ -62,10 +65,13 @@ echo "[3/4] 檢查結果"
     echo "compiler  : $(${CXX:-g++} --version 2>&1 | head -1)"
     echo "git commit: $(git rev-parse --short HEAD 2>/dev/null || echo 'n/a')$(git diff --quiet 2>/dev/null || echo ' (with uncommitted changes)')"
     echo "policies  : $POLICIES"
+    echo "cost args : ${COST_ARGS:-(defaults: hit 1, miss 100, writeback 100)}"
     echo "configs   : ${CONFIGS[*]##*/}"
     echo "elapsed   : $((end - start)) s"
 } > "$INFO"
 
 # ---------- 4. 摘要 ----------
-echo "[4/4] 摘要（miss rate %，* = 該列最低）"
-./scripts/summarize.sh "$OUT_CSV"
+echo "[4/4] 摘要（* = 該列最低）"
+./scripts/summarize.sh "$OUT_CSV" miss_rate
+echo
+echo "其他指標：./scripts/summarize.sh $OUT_CSV amat | traffic_wb_bytes | total_writebacks"

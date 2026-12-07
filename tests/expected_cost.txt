@@ -1,0 +1,6 @@
+# 手算的 cost model 預期結果（推導過程寫在 tests/traces/ 各 trace 的註解裡）
+# 欄位：trace policy hit_latency miss_penalty wb_penalty | accesses hits misses writes total_writebacks total_cycles amat traffic_wb traffic_wt
+T01 FIFO 1 100 100   8 3 5 4 3 808 101.000000 128 96
+T01 LRU  1 100 100   8 3 5 4 3 808 101.000000 128 96
+T01 NRU  1 100 100   8 3 5 4 3 808 101.000000 128 96
+T01 LRU  2 50  20    8 3 5 4 3 326 40.750000  128 96

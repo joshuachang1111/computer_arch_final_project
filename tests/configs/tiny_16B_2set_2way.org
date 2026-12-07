@@ -1,0 +1,4 @@
+Address_bits: 32
+Block_size: 16
+Cache_sets: 2
+Associativity: 2

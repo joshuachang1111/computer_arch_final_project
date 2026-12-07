@@ -13,6 +13,22 @@ std::string takeValue(int argc, char** argv, int& i) {
     return argv[++i];
 }
 
+// 取得一個非負數值參數
+double takeNumber(int argc, char** argv, int& i) {
+    std::string flag = argv[i];
+    std::string v = takeValue(argc, argv, i);
+    double x;
+    try {
+        size_t used = 0;
+        x = std::stod(v, &used);
+        if (used != v.size()) throw 0;
+    } catch (...) {
+        throw std::runtime_error("invalid number for " + flag + ": " + v);
+    }
+    if (x < 0) throw std::runtime_error(flag + " must be >= 0");
+    return x;
+}
+
 }  // namespace
 
 Options parseArgs(int argc, char** argv) {
@@ -29,6 +45,10 @@ Options parseArgs(int argc, char** argv) {
         else if (a == "--csv")                   opt.csv = true;
         else if (a == "--no-header")             opt.printHeader = false;
         else if (a == "-h" || a == "--help")     opt.showHelp = true;
+        else if (a == "--hit-latency")           opt.cost.hitLatency = takeNumber(argc, argv, i);
+        else if (a == "--miss-penalty")          opt.cost.missPenalty = takeNumber(argc, argv, i);
+        else if (a == "--wb-penalty")            opt.cost.writebackPenalty = takeNumber(argc, argv, i);
+        else if (a == "--word-size")             opt.cost.wordSize = static_cast<uint32_t>(takeNumber(argc, argv, i));
         else throw std::runtime_error("unknown argument: " + a);
     }
     if (opt.showHelp) return opt;
@@ -59,6 +79,12 @@ void printUsage(std::ostream& out) {
            "      --csv               CSV output instead of text\n"
            "      --no-header         omit the CSV header line\n"
            "  -h, --help              show this help\n"
+           "\n"
+           "Cost model (same parameters are used for every policy):\n"
+           "      --hit-latency <n>   cycles per access (default 1)\n"
+           "      --miss-penalty <n>  cycles to fetch a block on a miss (default 100)\n"
+           "      --wb-penalty <n>    cycles to write back a dirty block (default 100)\n"
+           "      --word-size <n>     bytes per store under write-through (default 4)\n"
            "\n"
            "Policies:";
     for (const std::string& p : availablePolicies()) out << ' ' << p;

@@ -3,8 +3,8 @@
 > 每完成一個階段就更新這份檔案。最後更新：2026-12-06
 
 ## 目前狀態
-**第 2 階段完成**：一個指令就能跑完正式實驗（10 benchmark × 4 config × 3 policy = 120 筆，約 3 秒），跑完會自動檢查結果並印出摘要表。
-**下一步**：第 3 階段，cost model（AMAT、記憶體流量／write-back）。
+**第 3 階段完成**：cost model 除了 miss 數，還能算總 cycles、AMAT、記憶體流量（write-back 和 write-through 對照），參數可以調整，並且用手算的例子驗證過（4/4 PASS）。
+**下一步**：第 4 階段，延伸 policy（Belady OPT、SRRIP、BRRIP）。
 
 ---
 
@@ -15,7 +15,7 @@
 | 0 | 專案結構、Makefile | ✅ 完成 |
 | 1 | config/trace 讀取、Cache、FIFO/LRU/NRU、sanity 驗證 | ✅ 完成 |
 | 2 | 批次自動化：`run_all.sh` → `results/*.csv`，自動檢查和摘要 | ✅ 完成 |
-| 3 | Cost model：misses / AMAT / 記憶體流量（write-back） | ⬜ |
+| 3 | Cost model：misses / cycles / AMAT / 記憶體流量（write-back、write-through），手算驗證 | ✅ 完成 |
 | 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ⬜ |
 | 5 | 3C miss 分類（compulsory / capacity / conflict） | ⬜ |
 | 6 | XOR indexing | ⬜ |
@@ -30,6 +30,7 @@
 ```bash
 make              # 編譯 → bin/cachesim
 make sanity       # 跑 sanity 驗證（9 筆，和 expected_results.txt 比對）
+make test         # sanity + 手算的 cost model 測試
 make experiments  # 正式實驗 → results/formal_results.csv，自動檢查 + 摘要表
 make clean
 ```
@@ -40,9 +41,32 @@ make clean
 | `run_sanity.sh` | 3 個 sanity trace × FIFO/LRU/NRU，和標準答案比對 |
 | `run_all.sh` | 10 benchmark × 4 formal config × 全部 policy → `results/formal_results.csv`、`results/run_info.txt` |
 | `check_results.sh` | 不需標準答案的檢查：hits+misses=accesses、access 數和 manifest 一致、1-way 時各 policy 結果相同 |
-| `summarize.sh` | CSV → 每個 config 一張 miss rate 表（`*` 標最低） |
+| `run_tests.sh` | 手算的 cost model 測試（`tests/expected_cost.txt`） |
+| `summarize.sh` | CSV → 每個 config 一張表（`*` 標最低）；第二個參數選指標：`miss_rate`（預設）、`amat`、`traffic_wb_bytes`、`total_writebacks`… |
 
 `-c` 和 `-t` 都可以給多次；程式依 trace → config → policy 的順序執行，每份 trace 只讀一次。
+
+Cost 參數：`--hit-latency`、`--miss-penalty`、`--wb-penalty`、`--word-size`；
+`run_all.sh` 用環境變數 `COST_ARGS="--miss-penalty 200"` 傳入。
+
+---
+
+## Cost model（src/cost_model.{h,cpp}）
+
+**假設**：單層 cache、write-back + write-allocate、沒有 write buffer；所有 policy 用同一組參數。
+預設參數：hit 1 cycle、miss +100 cycles、writeback +100 cycles、word 4 B。
+
+| 指標 | 定義 | 意義 |
+|---|---|---|
+| `cost_misses` | misses | 規格要求的基本 cost |
+| `total_writebacks` | 執行中被踢掉的 dirty block + 結束時還在 cache 的 dirty block | 每個 dirty block 最終都要寫回；計入 flush 才公平 |
+| `total_cycles` | accesses×hit + misses×miss + total_writebacks×wb | 總共花多少時間 |
+| `amat` | total_cycles / accesses | 平均每次存取花幾個 cycle |
+| `traffic_wb_bytes` | (misses + total_writebacks) × block size | write-back 下記憶體搬了多少資料 |
+| `traffic_wt_bytes` | misses × block size + writes × word size | 如果改成 write-through，記憶體搬多少資料（對照用） |
+
+**驗證**：`tests/traces/T01_cost_writeback.trace`（8 次存取，含 dirty 踢出、M、flush），
+推導過程寫在檔案註解裡；用兩組參數（1/100/100、2/50/20）測 4 種情況，全部和手算一致。
 
 ```bash
 # 單一實驗（文字輸出）
@@ -74,7 +98,8 @@ cache.{h,cpp}       [Cache Simulator] tag array、valid、dirty；透過 hooks �
 policy.h            [Policy Core] 抽象介面 reset / onHit / onFill / chooseVictim
 policy_factory.cpp  名稱 → policy 物件（新增 policy 在這裡登記）
 policies/           fifo / lru / nru（每個 policy 一組 .h/.cpp）
-stats.h             [Evaluator] 計數與 cost
+stats.h             [Evaluator] 計數
+cost_model.{h,cpp}  [Evaluator] 由計數算 cycles、AMAT、流量
 reporter.{h,cpp}    [Output] 文字 / CSV 輸出
 util.{h,cpp}        字串小工具
 ```
@@ -112,6 +137,7 @@ util.{h,cpp}        字串小工具
 | 1-way（direct-mapped）16KiB：FIFO/LRU/NRU 的 misses 完全相同 | ✅ |
 | **在 nthucad（Demo 平台，g++ 15.2）親手 clone、編譯、執行**：sanity 9/9，正式實驗 120 筆全部通過檢查 | ✅ 2026-12-07 |
 | **跨平台重現**：nthucad 和 Mac（Apple clang 15）的摘要表用 `diff` 比對，55 行完全相同 | ✅ 2026-12-07 |
+| Cost model 手算測試：4/4 PASS；反向測試（改錯預期值）→ 正確 FAIL | ✅ |
 
 ## 初步觀察（之後寫進分析）
 資料來源：`results/formal_results.csv`
@@ -122,6 +148,14 @@ util.{h,cpp}        字串小工具
 - **B09**：4KiB 時 LRU 6.50% 明顯優於 FIFO/NRU 的 8.09%；容量加大後三者相同。
 - **B08**：4KiB 時三個 policy 都約 99% miss（working set 遠大於 cache）；16KiB 時 NRU 35.9% < LRU 37.6% < FIFO 44.3%。
 - **容量夠大時（256KiB），policy 差異幾乎消失** → policy 只有在「cache 裝不下但差一點」的時候才重要。
+
+**Cost model 的觀察**（預設參數 1/100/100）：
+- **換成 AMAT 或流量評分，每一列的最佳 policy 都沒有改變**：writeback 數量和 miss 數量高度相關，只有次要名次會變（例如 16KiB 的 B05：FIFO 和 LRU 的 miss rate 同樣是 0.51%，但 AMAT 是 FIFO 1.66 < LRU 1.69）。
+- **Write-back 不一定比 write-through 省流量**（16KiB、LRU）：
+  - B05（blocked matmul）：WB 466 KB vs WT 1,388 KB → **WB 省 3 倍**（同一個 block 被反覆寫入，寫回一次就夠）
+  - B07、B09、B10、B03：**WT 反而比較省**（寫入分散，每個 dirty block 都要整塊 64 B 寫回，write-through 只寫 4 B）
+  - B01、B08 沒有寫入，兩者相同
+  → 適合寫進報告的 trade-off：寫回策略的好壞取決於「每個 block 被寫幾次」。
 
 ---
 
