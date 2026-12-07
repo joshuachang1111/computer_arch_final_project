@@ -32,7 +32,7 @@ CONFIGS=(
 
 # ---------- 0. 前置檢查 ----------
 if [ ! -d "$BENCH_DIR/benchmarks" ]; then
-    echo "找不到 $BENCH_DIR/benchmarks（請設定 BENCH_DIR）" >&2
+    echo "找不到 ${BENCH_DIR}/benchmarks（請用 BENCH_DIR 指定 benchmark 資料夾）" >&2
     exit 1
 fi
 echo "[1/4] 編譯"

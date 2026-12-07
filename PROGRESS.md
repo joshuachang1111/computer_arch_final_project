@@ -110,6 +110,8 @@ util.{h,cpp}        字串小工具
 | 正式實驗 120 筆：hits+misses=accesses、10/10 trace 的 access 數和 manifest 一致 | ✅ |
 | 檢查腳本的反向測試：竄改一筆 hits → 正確回報 FAIL | ✅ |
 | 1-way（direct-mapped）16KiB：FIFO/LRU/NRU 的 misses 完全相同 | ✅ |
+| **在 nthucad（Demo 平台，g++ 15.2）親手 clone、編譯、執行**：sanity 9/9，正式實驗 120 筆全部通過檢查 | ✅ 2026-12-07 |
+| **跨平台重現**：nthucad 和 Mac（Apple clang 15）的摘要表用 `diff` 比對，55 行完全相同 | ✅ 2026-12-07 |
 
 ## 初步觀察（之後寫進分析）
 資料來源：`results/formal_results.csv`
@@ -136,5 +138,8 @@ util.{h,cpp}        字串小工具
 
 ## 待辦和備忘
 - [x] 在 nthucad 上親手執行 `g++ --version` → 15.2.0
-- [ ] 在 nthucad 上 clone repo，親手執行 `make sanity`
+- [x] 在 nthucad 上 clone repo，親手執行 `make sanity` 和 `make experiments` → 結果和 Mac 完全相同
+  - 流程：`git clone ...` → `cd cache_sim && make` → `BENCH_DIR=~/cache_benchmarks_student make sanity`
+  - benchmarks 已用 scp 傳到 nthucad 的 `~/cache_benchmarks_student`
+  - 注意：nthucad 閒置太久會斷線，下指令前先確認提示字元是 `nthucad`
 - [ ] 問清楚繳交期限、學號

@@ -13,8 +13,9 @@ SIM=./bin/cachesim
 CONFIG="$BENCH_DIR/configs/sanity_cache.org"
 EXPECTED="$BENCH_DIR/sanity/expected_results.txt"
 
+# 注意：變數後面緊接中文時要寫成 ${VAR}，否則 macOS 的 bash 3.2 會把中文字元誤認為變數名稱的一部分
 if [ ! -x "$SIM" ]; then echo "請先執行 make"; exit 1; fi
-if [ ! -f "$EXPECTED" ]; then echo "找不到 $EXPECTED（請設定 BENCH_DIR）"; exit 1; fi
+if [ ! -f "$EXPECTED" ]; then echo "找不到 ${EXPECTED}（請用 BENCH_DIR 指定 benchmark 資料夾）"; exit 1; fi
 
 # 跑模擬器，輸出 CSV
 ACTUAL=$("$SIM" -c "$CONFIG" \

@@ -8,6 +8,8 @@
 | 2026-12-01 | 規劃 | 閱讀規格，整理必做項目；提出模組架構、延伸項目、實驗設計 | 自己對照規格 PDF 逐項確認 | — |
 | 2026-12-06 | 第 1 階段 | 產生模擬器骨架、FIFO/LRU/NRU、sanity 比對腳本 | ① sanity 9/9 自動比對 ② S02 逐筆輸出對照規格表格 ③ hits+misses=accesses ④ B10 access 數對照 manifest | 為了相容舊版 g++，把 `std::defaultfloat` 改成 `snprintf`；verbose 模式的 evict 位址從 block address 改成 byte 位址，比較好讀 |
 | 2026-12-06 | 第 2 階段 | 產生 `run_all.sh`、`check_results.sh`、`summarize.sh`；CLI 改成可給多個 `-c` | ① 120 筆自動檢查（hits+misses、manifest access 數）② 反向測試：竄改資料 → 檢查腳本正確 FAIL ③ 1-way 時三個 policy 結果相同（理論預期）④ sanity 仍 9/9 | 第一版每個 config 重讀一次 trace（6.1 秒），改成每份 trace 只讀一次（2.9 秒） |
+| 2026-12-07 | 第 2 階段 | — | **我自己**在另一個環境 clone 並執行，故意不給 benchmark 路徑 | 發現 LLM 寫的腳本有 bug：`$EXPECTED（` 在 macOS 的 bash 3.2 會把全形括號誤認為變數名稱的一部分，觸發 `unbound variable`。LLM 只在「檔案存在」的情況下測過，錯誤處理那條路從沒執行過。改成 `${EXPECTED}` 並補測「資料夾不存在」的情況 |
+| 2026-12-07 | 跨平台驗證 | 用 `diff` 比對兩個平台的輸出 | **我親手**在 nthucad 上 clone、編譯、跑 sanity 和正式實驗（AI 不得連上伺服器），再把輸出交給 LLM 和本機結果比對 | sanity 9/9；摘要表 55 行和 Mac 完全相同 → 結果在 Demo 平台可重現 |
 
 ## 使用原則
 - 遵守 nthucad 規定：AI 工具只在本機使用，不連上伺服器；伺服器上的操作全部由我親手執行。
