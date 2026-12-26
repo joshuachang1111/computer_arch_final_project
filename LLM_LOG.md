@@ -13,6 +13,7 @@
 | 2026-12-07 | 第 3 階段 | 設計 cost model（cycles、AMAT、WB/WT 流量）、CLI 參數、手算測試 trace 和測試腳本；summarize 改成可選任意指標 | ① 規格要求的手算驗證：8 次存取的小 trace，推導過程寫在檔案裡，兩組參數共 4 個情況全部一致 ② `-v` 逐筆輸出和手算表格逐行對照 ③ 反向測試：改錯預期值 → 正確 FAIL ④ sanity 仍 9/9 | 設計決定：結束時的 dirty block 也算 writeback（flush），否則「把 dirty 留到最後」的 policy 會被不公平地看好 |
 | 2026-12-07 | 分析 | LLM 初版報告把 B04→B05 的改善寫成「改寫程式（分塊）」 | **我追問細節**，要求說明實際做了什麼 → LLM 查 manifest，發現 B05 還同時換了迴圈順序；寫產生器並先驗證能逐位元組重現 B04/B05，再產生「只換順序」的對照組 | **修正結論**：4KiB 時主要是迴圈順序的效果（25.5%→3.2%），分塊只有在 16KiB 以上才有幫助。人類追問抓出了 LLM 過度簡化的結論 |
 | 2026-12-26 | 對照實驗 | 產生器改寫成 C++ 並加入 repo（`make ablation`） | 腳本每次執行都先確認產生的 trace 和官方 B04/B05 逐位元組相同；另外從全新 clone 執行測試 | 發現 LLM 先前的疏失：`.gitignore` 的 `*.trace` 把手算測試的 T01 也排除了，GitHub 版本的 `make test` 會失敗；B02「只剩 compulsory miss」的敘述也更正為 64KiB 以上才成立 |
+| 2026-12-26 | 第 4 階段 | 實作 SRRIP、BRRIP、OPT、手算測試和 Python 交叉比對 | ① 手算 T02、T03 共 12 組逐筆序列 ② 用不同寫法的 Python 版比對 1800 次執行 ③ 窮舉確認 OPT 最少 ④ 故意改錯 BRRIP，確認會被抓到 ⑤ 舊 policy 的 120 筆結果不變 | 限制：C++ 和 Python 兩個版本都由 LLM 寫，可能對規則有相同的誤解，所以手算測試仍需要我親自驗算 |
 
 ## 使用原則
 - 遵守 nthucad 規定：AI 工具只在本機使用，不連上伺服器；伺服器上的操作全部由我親手執行。
@@ -20,5 +21,6 @@
 
 ## 待我親自完成的驗證
 - [ ] 手算 S01（7 筆）的 FIFO/LRU/NRU 逐筆結果，和 `-v` 輸出對照
+- [ ] 驗算 `tests/traces/T02`、`T03` 註解裡的 SRRIP、BRRIP、OPT 逐筆結果
 - [ ] 照 `tests/traces/T01_cost_writeback.trace` 的註解自己算一遍 cost，確認推導正確
 - [ ] 讀懂 `cache.cpp` 的 `access()` 和三個 policy，能自己解釋每一行

@@ -9,6 +9,7 @@ Cache::Cache(const CacheConfig& cfg,
 }
 
 void Cache::reset() {
+    accessIndex_ = 0;
     lines_.assign(static_cast<size_t>(cfg_.numSets) * cfg_.associativity, CacheLine());
     policy_->reset(cfg_.numSets, cfg_.associativity);
 }
@@ -16,6 +17,7 @@ void Cache::reset() {
 AccessResult Cache::access(const Access& a) {
     AccessResult r;
     const uint32_t ways = cfg_.associativity;
+    policy_->beginAccess(accessIndex_++);
 
     // 1. 位址切割：去掉 offset 得到 block address，再由 indexer 算出 set
     uint32_t blockAddr = a.addr >> cfg_.offsetBits;

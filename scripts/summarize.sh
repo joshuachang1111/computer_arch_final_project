@@ -2,6 +2,7 @@
 # summarize.sh
 # 把結果 CSV 整理成好讀的表格：每個 config 一張表，
 # 列 = benchmark，欄 = policy，* 標出該列數值最低（最好）的 policy。
+# OPT 是理論下界、硬體做不到，只當參考，不參與 * 的比較。
 #
 # 用法：
 #   ./scripts/summarize.sh results/formal_results.csv              # 預設：miss rate (%)
@@ -43,14 +44,16 @@ END {
             tr = trs[t]
             best = ""
             for (p = 1; p <= np; p++) {
+                if (pols[p] == "OPT") continue
                 v = val[cfg, tr, pols[p]] + 0
                 if (best == "" || v < best) best = v
             }
             printf "%-22s", tr
             for (p = 1; p <= np; p++) {
                 v = val[cfg, tr, pols[p]] + 0
-                if (v * scale >= 1e7) printf " %11d%s", v * scale, (v == best ? "*" : " ")
-                else                  printf " %11.2f%s", v * scale, (v == best ? "*" : " ")
+                mark = (pols[p] != "OPT" && v == best) ? "*" : " "
+                if (v * scale >= 1e7) printf " %11d%s", v * scale, mark
+                else                  printf " %11.2f%s", v * scale, mark
             }
             printf "\n"
         }

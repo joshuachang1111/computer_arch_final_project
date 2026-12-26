@@ -4,7 +4,8 @@
 #   1. 每一列 hits + misses == accesses
 #   2. 每個 trace 的 accesses 等於 manifest.csv 的 access_count（確認 trace 讀取正確）
 #   3. 同一個 trace 在所有 config / policy 下的 accesses 都相同
-#   4. direct-mapped（ways=1）時，所有 policy 的 misses 必須相同（沒有選擇空間）
+#   4. OPT 的 misses 不能比任何 policy 多（理論下界）
+#   5. direct-mapped（ways=1）時，所有 policy 的 misses 必須相同（沒有選擇空間）
 #
 # 用法：./scripts/check_results.sh <results.csv> [manifest.csv]
 
@@ -37,6 +38,10 @@ NR == 1 { next }   # 表頭
         print "  FAIL " $1 " accesses=" $10 " but manifest says " expected[$1]; bad++
     }
 
+    k = $1 SUBSEP $2 SUBSEP $8
+    if ($9 == "OPT") opt[k] = $12
+    else if (!(k in low) || $12 < low[k]) { low[k] = $12; lowName[k] = $9 }
+
     if ($6 == 1) {
         key = $1 SUBSEP $2 SUBSEP $8
         if (!(key in dm)) dm[key] = $12
@@ -44,11 +49,16 @@ NR == 1 { next }   # 表頭
     }
 }
 END {
+    for (k in opt) if ((k in low) && opt[k] + 0 > low[k] + 0) {
+        split(k, q, SUBSEP); print "  FAIL OPT has more misses than " lowName[k] ": " q[1] " " q[2]; bad++
+    }
     ntrace = 0; for (t in acc) ntrace++
     checked = 0; for (t in acc) if (t in expected) checked++
     printf "  %d rows, %d traces; hits+misses=accesses: %s; consistent accesses: %s",
            rows, ntrace, (bad ? "see above" : "OK"), (bad ? "see above" : "OK")
     if (manifest != "") printf "; matches manifest: %d/%d", checked, ntrace
+    nopt = 0; for (k in opt) nopt++
+    if (nopt) printf "; OPT <= all policies: %s (%d cases)", (bad ? "see above" : "OK"), nopt
     printf "\n"
     if (bad) { printf "  %d check(s) FAILED\n", bad; exit 1 }
     print "  All checks passed."

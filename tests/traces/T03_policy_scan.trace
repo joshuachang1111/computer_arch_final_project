@@ -1,0 +1,18 @@
+# T03_policy_scan：常用的 A 被「只用一次」的 B、C、D 掃過（B02 的縮小版）
+# Config：tests/configs/tiny_16B_2set_2way.org；A=0x00、B=0x20、C=0x40、D=0x60 都在 set 0
+#
+#  #        1  2  3  4  5  6
+#  存取     A  A  B  C  D  A
+#  FIFO     M  H  M  M  M  M   #4 踢 A（最早進來）
+#  LRU      M  H  M  M  M  M   #4 踢 A（最久沒用）
+#  NRU      M  H  M  M  M  M   #4 兩個 bit 都是 1 → 全清 → 踢 way0(A)
+#  SRRIP    M  H  M  M  M  H   #2 之後 A 的 RRPV=0；#4 變老：A=1、B=3 → 踢 B；
+#                              #5 變老：A=2、C=3 → 踢 C；A 撐到 #6
+#  BRRIP    M  H  M  M  M  H   新 block 的 RRPV=3，#4 踢 B、#5 踢 C
+#  OPT      M  H  M  M  M  H   B、C 以後不會再用 → 先踢
+L 0x00000000
+L 0x00000000
+L 0x00000020
+L 0x00000040
+L 0x00000060
+L 0x00000000

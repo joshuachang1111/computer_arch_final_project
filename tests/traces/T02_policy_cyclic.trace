@@ -1,0 +1,23 @@
+# T02_policy_cyclic：循環存取 3 個 block，但 set 只有 2 個 way（B01 的縮小版）
+# Config：tests/configs/tiny_16B_2set_2way.org；A=0x00、B=0x20、C=0x40 都在 set 0
+#
+#  #        1  2  3  4  5  6  7  8  9
+#  存取     A  B  C  A  B  C  A  B  C
+#  FIFO     M  M  M  M  M  M  M  M  M   每次要的都剛好是剛被踢掉的
+#  LRU      M  M  M  M  M  M  M  M  M   同上
+#  NRU      M  M  M  M  M  M  M  M  M   同上
+#  SRRIP    M  M  M  M  M  M  M  M  M   新 block 的 RRPV 都是 2，沒有人被 hit 過，保護不了任何人
+#  BRRIP    M  M  M  M  H  M  M  H  M   新 block 的 RRPV=3 馬上被踢，B 因此留在 way1
+#             #3 踢 way0(A)；#4 踢 way0(C)；#5 B 命中（RRPV=0）；之後一直只換 way0
+#  OPT      M  M  M  H  M  H  M  H  M
+#             #3 踢 B（下次 #5，比 A 的 #4 晚）；#5 踢 A（#7 比 C 的 #6 晚）
+#             #7 踢 C（#9 比 B 的 #8 晚）；#9 必定 miss
+L 0x00000000
+L 0x00000020
+L 0x00000040
+L 0x00000000
+L 0x00000020
+L 0x00000040
+L 0x00000000
+L 0x00000020
+L 0x00000040

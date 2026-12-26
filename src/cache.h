@@ -39,6 +39,9 @@ public:
     // 回到空 cache、全新 policy 狀態
     void reset();
 
+    // 把整份 trace 交給 policy（只有 OPT 會用到；其他 policy 會忽略）
+    void prepare(const std::vector<Access>& accesses) { policy_->prepare(accesses, cfg_.offsetBits); }
+
     // 處理一次存取（依 trace 順序呼叫）
     AccessResult access(const Access& a);
 
@@ -55,6 +58,7 @@ private:
     CacheConfig cfg_;
     std::unique_ptr<Indexer> indexer_;
     std::unique_ptr<ReplacementPolicy> policy_;
+    uint64_t accessIndex_ = 0;       // 目前是第幾筆存取（從 0 開始）
     std::vector<CacheLine> lines_;   // numSets * associativity，以 set 為主排列
 };
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # run_tests.sh
-# 用手算的小例子驗證 cost model（規格要求：自訂 cost 要用手算例子驗證）。
-# 預期值在 tests/expected_cost.txt，推導過程寫在 tests/traces/*.trace 的註解裡。
+# 用手算的小例子驗證 cost model（規格要求）和每個 policy 的逐筆 hit/miss。
+# 預期值在 tests/expected_cost.txt 和 tests/expected_policy.txt，
+# 推導過程寫在 tests/traces/*.trace 的註解裡。
 #
 # 用法：./scripts/run_tests.sh
 
@@ -40,4 +41,25 @@ done < tests/expected_cost.txt
 
 echo "----------------------------------------"
 echo "Cost tests: $pass passed, $fail failed"
-[ "$fail" -eq 0 ]
+
+# ---------- policy：逐筆比對 hit/miss 序列 ----------
+ppass=0
+pfail=0
+while read -r trace policy expected; do
+    case "$trace" in ''|\#*) continue ;; esac
+    file=$(ls tests/traces/"${trace}"_*.trace 2>/dev/null | head -1)
+    if [ -z "$file" ]; then echo "找不到 ${trace} 的 trace 檔"; pfail=$((pfail + 1)); continue; fi
+    # -v 的逐筆輸出在 stderr，每行第 5 欄是 HIT 或 MISS
+    actual=$("$SIM" -c "$CONFIG" -t "$file" -p "$policy" -v --csv 2>&1 >/dev/null \
+             | awk '/^#/ { printf "%s", substr($5, 1, 1) }')
+    if [ "$expected" = "$actual" ]; then
+        result="PASS"; ppass=$((ppass + 1))
+    else
+        result="FAIL (actual $actual)"; pfail=$((pfail + 1))
+    fi
+    printf "%-4s %-6s %-10s %s\n" "$trace" "$policy" "$expected" "$result"
+done < tests/expected_policy.txt
+
+echo "----------------------------------------"
+echo "Policy tests: $ppass passed, $pfail failed"
+[ "$fail" -eq 0 ] && [ "$pfail" -eq 0 ]

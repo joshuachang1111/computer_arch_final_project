@@ -3,8 +3,9 @@
 > 每完成一個階段就更新這份檔案。最後更新：2026-12-26
 
 ## 目前狀態
-**第 3 階段完成**：cost model 除了 miss 數，還能算總 cycles、AMAT、記憶體流量（write-back 和 write-through 對照），參數可以調整，並且用手算的例子驗證過（4/4 PASS）。
-**下一步**：第 4 階段，延伸 policy（Belady OPT、SRRIP、BRRIP）。
+**第 4 階段完成**：加入 SRRIP、BRRIP 和 OPT（理論下界），正式實驗擴充成 10 benchmark × 4 config × 6 policy = 240 筆（約 6 秒）。
+**下一步**：第 5 階段，3C miss 分類。最後再一起討論報告（規格寫 1-page，正反面是否可以要先向助教確認）。
+
 
 ---
 
@@ -16,7 +17,7 @@
 | 1 | config/trace 讀取、Cache、FIFO/LRU/NRU、sanity 驗證 | ✅ 完成 |
 | 2 | 批次自動化：`run_all.sh` → `results/*.csv`，自動檢查和摘要 | ✅ 完成 |
 | 3 | Cost model：misses / cycles / AMAT / 記憶體流量（write-back、write-through），手算驗證 | ✅ 完成 |
-| 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ⬜ |
+| 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ✅ 完成 |
 | 5 | 3C miss 分類（compulsory / capacity / conflict） | ⬜ |
 | 6 | XOR indexing | ⬜ |
 | 7 | 實驗 E1～E7、畫圖 | ⬜ |
@@ -30,7 +31,8 @@
 ```bash
 make              # 編譯 → bin/cachesim
 make sanity       # 跑 sanity 驗證（9 筆，和 expected_results.txt 比對）
-make test         # sanity + 手算的 cost model 測試
+make test         # sanity + 手算的 cost model 和 policy 測試
+make crosscheck   # 和獨立的 Python 實作逐筆比對（需要 python3，約 3 秒）
 make experiments  # 正式實驗 → results/formal_results.csv，自動檢查 + 摘要表
 make ablation     # 矩陣乘法對照實驗：迴圈順序 vs 分塊
 make clean
@@ -43,7 +45,8 @@ make clean
 | `run_all.sh` | 10 benchmark × 4 formal config × 全部 policy → `results/formal_results.csv`、`results/run_info.txt` |
 | `check_results.sh` | 不需標準答案的檢查：hits+misses=accesses、access 數和 manifest 一致、1-way 時各 policy 結果相同 |
 | `run_matmul_ablation.sh` | 產生 i-j-k、i-k-j、分塊三種矩陣乘法 trace，先確認能逐位元組重現 B04/B05，再比較 → `results/matmul_ablation.csv` |
-| `run_tests.sh` | 手算的 cost model 測試（`tests/expected_cost.txt`） |
+| `run_tests.sh` | 手算的 cost model 和 policy 測試（`tests/expected_*.txt`） |
+| `crosscheck.py` | 獨立 Python 實作交叉比對，並用窮舉驗證 OPT |
 | `summarize.sh` | CSV → 每個 config 一張表（`*` 標最低）；第二個參數選指標：`miss_rate`（預設）、`amat`、`traffic_wb_bytes`、`total_writebacks`… |
 
 `-c` 和 `-t` 都可以給多次；程式依 trace → config → policy 的順序執行，每份 trace 只讀一次。
@@ -99,7 +102,7 @@ indexer.{h,cpp}     地址 → set（目前：LSB）
 cache.{h,cpp}       [Cache Simulator] tag array、valid、dirty；透過 hooks 呼叫 policy
 policy.h            [Policy Core] 抽象介面 reset / onHit / onFill / chooseVictim
 policy_factory.cpp  名稱 → policy 物件（新增 policy 在這裡登記）
-policies/           fifo / lru / nru（每個 policy 一組 .h/.cpp）
+policies/           fifo / lru / nru / rrip（SRRIP、BRRIP）/ opt
 stats.h             [Evaluator] 計數
 cost_model.{h,cpp}  [Evaluator] 由計數算 cycles、AMAT、流量
 reporter.{h,cpp}    [Output] 文字 / CSV 輸出
@@ -119,6 +122,9 @@ util.{h,cpp}        字串小工具
 - **LRU recency 表示法**：每條 line 一個 64-bit 時間戳記，hit 和 fill 都更新，踢掉最小的。
 - **FIFO**：每條 line 一個插入時間戳記，只有 fill 會更新。
 - **NRU**：每條 line 1 個 reference bit；set 全為 1 時才清除；不用 rotating pointer。
+- **SRRIP / BRRIP**：每條 line 一個 2-bit RRPV；hit → 0；踢編號最小、RRPV=3 的 way，沒有就全部 +1 再找。
+  差別只在新 block 的 RRPV：SRRIP 一律 2；BRRIP 是 3，每 32 次 fill 才一次 2（論文是 1/32 機率，這裡用計數器以便重現）。
+- **OPT**：踢掉下次使用最晚的 block。需要未來資訊，所以介面多了兩個可選 hook（`prepare`、`beginAccess`），其他 policy 不受影響。只保證 miss 最少，是比較基準，不是可實作的硬體。
 - **Write-allocate**：miss（含 store miss）一律把 block 載入；store 會把 dirty 設為 1。
 - **每次實驗都 new 一個 Cache**：保證從空 cache 和全新的 policy 狀態開始。
 - **整份 trace 讀進記憶體**：多個 policy 共用，之後 OPT 也需要看未來。
@@ -139,6 +145,10 @@ util.{h,cpp}        字串小工具
 | 1-way（direct-mapped）16KiB：FIFO/LRU/NRU 的 misses 完全相同 | ✅ |
 | **在 nthucad（Demo 平台，g++ 15.2）親手 clone、編譯、執行**：sanity 9/9，正式實驗 120 筆全部通過檢查 | ✅ 2026-12-07 |
 | **跨平台重現**：nthucad 和 Mac（Apple clang 15）的摘要表用 `diff` 比對，55 行完全相同 | ✅ 2026-12-07 |
+| Policy 手算測試（T02 循環、T03 scan）× 6 policy 逐筆比對：12/12 PASS | ✅ |
+| 獨立 Python 實作交叉比對：300 個隨機案例 × 6 policy，逐筆 hit/miss、writeback、dirty 全部一致；故意改錯 BRRIP 週期會被抓到 | ✅ |
+| OPT：300 個案例都等於窮舉的最少 miss；正式實驗 40 種組合都 ≤ 其他 policy | ✅ |
+| 加入新 policy 後，FIFO/LRU/NRU 的 120 筆結果完全不變 | ✅ |
 | Cost model 手算測試：4/4 PASS；反向測試（改錯預期值）→ 正確 FAIL | ✅ |
 
 ## 初步觀察（之後寫進分析）
@@ -156,6 +166,16 @@ util.{h,cpp}        字串小工具
 - **B09**：4KiB 時 LRU 6.50% 明顯優於 FIFO/NRU 的 8.09%；容量加大後三者相同。
 - **B08**：4KiB 時三個 policy 都約 99% miss（working set 遠大於 cache）；16KiB 時 NRU 35.9% < LRU 37.6% < FIFO 44.3%。
 - **容量夠大時（256KiB），policy 差異幾乎消失** → policy 只有在「cache 裝不下但差一點」的時候才重要。
+
+**第 4 階段的觀察**
+- **LRU 到 OPT 的差距**（總 miss 可再減少的比例）：4KiB 31.9%、16KiB 34.1%、64KiB 11.6%、256KiB 5.7% → 小 cache 的 policy 改進空間最大。
+- **BRRIP 能救 thrashing，SRRIP 不行**：B01 在 4-way 時 FIFO/LRU/NRU/SRRIP 都是 100%，BRRIP 61.92%，OPT 44.66%。
+- **抗 scan**：B02 在 4KiB，LRU 58.81% → SRRIP 50.95% → BRRIP 38.40%，幾乎等於 OPT 的 38.08%。
+- **BRRIP 的失效案例 B09**：16KiB 時 6.50%（LRU）→ 36.75%。被踢掉的 block 有 93.8% 進來後從沒被 hit 過（LRU 0.0%、SRRIP 3.1%）：stencil 的 block 馬上會再用到，BRRIP 卻假設新 block 沒用。
+- **週期敏感度**（16KiB，1/8～1/128）：B01 55.9～70.0%、B09 26.2～38.5% → 數值會變，但「救 B01、傷 B09」的結論不變。32 是論文的值，沒有為了結果調整。
+- **排名取決於怎麼加總**：16KiB 時 BRRIP 的平均 miss rate 最低（29.88%，LRU 34.68%），但總 miss 數反而比 LRU 多（2.43M vs 2.36M），因為 B09 有 200 萬次存取 → 報告要說明用哪種平均。
+- **SRRIP 最穩**：四種大小的平均 miss rate 都和 LRU 差不多或略好（最多差 0.7 個百分點）。
+- 加入新 policy 後，用 AMAT 評分的最佳 policy 仍和用 miss 評分相同（40/40）。
 
 **Cost model 的觀察**（預設參數 1/100/100）：
 - **換成 AMAT 或流量評分，每一列的最佳 policy 都沒有改變**：writeback 數量和 miss 數量高度相關，只有次要名次會變（例如 16KiB 的 B05：FIFO 和 LRU 的 miss rate 同樣是 0.51%，但 AMAT 是 FIFO 1.66 < LRU 1.69）。

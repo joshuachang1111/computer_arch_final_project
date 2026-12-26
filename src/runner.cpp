@@ -35,6 +35,8 @@ RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
     // 每次實驗都建立全新的 cache 與 policy → 不會殘留上一次的狀態
     Cache cache(cfg, createIndexer(indexingName, cfg), createPolicy(policyName));
 
+    cache.prepare(trace.accesses);
+
     RunResult result;
     result.traceName = trace.name;
     result.traceRecords = trace.records;

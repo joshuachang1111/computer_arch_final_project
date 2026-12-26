@@ -6,6 +6,8 @@
 #include "policies/fifo.h"
 #include "policies/lru.h"
 #include "policies/nru.h"
+#include "policies/opt.h"
+#include "policies/rrip.h"
 
 #include <stdexcept>
 
@@ -25,6 +27,9 @@ const PolicyEntry kPolicies[] = {
     {"FIFO", &makePolicy<FifoPolicy>},
     {"LRU",  &makePolicy<LruPolicy>},
     {"NRU",  &makePolicy<NruPolicy>},
+    {"SRRIP", &makePolicy<SrripPolicy>},
+    {"BRRIP", &makePolicy<BrripPolicy>},
+    {"OPT",  &makePolicy<OptPolicy>},   // 理論下界，不是可實作的硬體 policy
 };
 // =============================
 
