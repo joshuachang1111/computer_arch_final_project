@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run_tests.sh
-# 用手算的小例子驗證 cost model（規格要求）和每個 policy 的逐筆 hit/miss。
-# 預期值在 tests/expected_cost.txt 和 tests/expected_policy.txt，
+# 用手算的小例子驗證 cost model（規格要求）、每個 policy 的逐筆 hit/miss、3C 分類。
+# 預期值在 tests/expected_cost.txt、expected_policy.txt、expected_3c.txt，
 # 推導過程寫在 tests/traces/*.trace 的註解裡。
 #
 # 用法：./scripts/run_tests.sh
@@ -62,4 +62,25 @@ done < tests/expected_policy.txt
 
 echo "----------------------------------------"
 echo "Policy tests: $ppass passed, $pfail failed"
-[ "$fail" -eq 0 ] && [ "$pfail" -eq 0 ]
+
+# ---------- 3C 分類 ----------
+cpass=0
+cfail=0
+# CSV 欄位：12=misses 30=compulsory 31=capacity 32=conflict 33=fa_lru_misses
+while read -r trace policy e_miss e_comp e_cap e_conf e_fa; do
+    case "$trace" in ''|\#*) continue ;; esac
+    file=$(ls tests/traces/"${trace}"_*.trace 2>/dev/null | head -1)
+    if [ -z "$file" ]; then echo "找不到 ${trace} 的 trace 檔"; cfail=$((cfail + 1)); continue; fi
+    expected="$e_miss $e_comp $e_cap $e_conf $e_fa"
+    actual=$("$SIM" -c "$CONFIG" -t "$file" -p "$policy" --csv --no-header | awk -F, '{print $12, $30, $31, $32, $33}')
+    if [ "$expected" = "$actual" ]; then
+        result="PASS"; cpass=$((cpass + 1))
+    else
+        result="FAIL (actual $actual)"; cfail=$((cfail + 1))
+    fi
+    printf "%-4s %-6s %-12s %s\n" "$trace" "$policy" "$expected" "$result"
+done < tests/expected_3c.txt
+
+echo "----------------------------------------"
+echo "3C tests: $cpass passed, $cfail failed"
+[ "$fail" -eq 0 ] && [ "$pfail" -eq 0 ] && [ "$cfail" -eq 0 ]

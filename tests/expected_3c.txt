@@ -1,0 +1,11 @@
+# 手算的 3C 分類預期結果
+# 欄位：trace policy misses compulsory capacity conflict fa_lru_misses
+# T02（LRU 9 次全 miss）：A、B、C 第一次 = 3 次 compulsory；全相聯放得下 3 個 → 其餘都是 conflict
+T02 LRU   9 3 0 6 3
+T02 BRRIP 7 3 0 4 3
+T02 OPT   6 3 0 3 3
+# T03：4 個不同 block，全相聯剛好放得下；LRU 最後一次 A miss = conflict
+T03 LRU   5 4 0 1 4
+T03 SRRIP 4 4 0 0 4
+# T04：推導見 trace 註解
+T04 LRU   8 5 3 0 10

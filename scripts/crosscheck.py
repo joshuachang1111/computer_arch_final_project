@@ -5,6 +5,9 @@
    在隨機的小 trace 上逐筆比對 hit/miss，並比對 writebacks 和 dirty_at_end。
 2. OPT 另外用窮舉（每次 miss 嘗試所有 victim）確認它的 miss 數真的是最小值。
 
+3. 3C 分類用 stack distance 的定義重算（和 C++ 的 linked list 寫法不同），
+   並確認只有 1 個 set 時，LRU 的 conflict 一定是 0。
+
 用法：python3 scripts/crosscheck.py [案例數，預設 300]
 亂數種子固定，結果可重現。
 """
@@ -93,6 +96,23 @@ def exhaustive_min_misses(accesses, sets, ways):
     return total
 
 
+def three_c(seq, accesses, blocks_total):
+    """依定義分類；回傳 (compulsory, capacity, conflict, 全相聯 LRU misses)"""
+    history, count, fa = [], [0, 0, 0], 0
+    for (block, _), result in zip(accesses, seq):
+        if block not in history:
+            kind = 0
+        else:
+            last = len(history) - 1 - history[::-1].index(block)
+            distance = len(set(history[last + 1:]))      # 上次使用之後碰過幾個不同的 block
+            kind = 1 if distance >= blocks_total else 2
+        fa += kind != 2
+        if result == "M":
+            count[kind] += 1
+        history.append(block)
+    return tuple(count) + (fa,)
+
+
 def main():
     cases = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     rng = random.Random(410000)
@@ -127,10 +147,15 @@ def main():
                 want = simulate(pol, accesses, sets, ways)
                 if got != want or int(r["misses"]) != seq.count("M"):
                     sys.exit("MISMATCH case %d %s (%d sets, %d ways)\n C++   : %s\n Python: %s" % (n, pol, sets, ways, got, want))
+                got3 = tuple(int(r[k]) for k in ("compulsory_misses", "capacity_misses", "conflict_misses", "fa_lru_misses"))
+                if got3 != three_c(seq, accesses, sets * ways):
+                    sys.exit("3C MISMATCH case %d %s: %s" % (n, pol, got3))
+                if pol == "LRU" and sets == 1 and got3[2] != 0:
+                    sys.exit("LRU with one set must have no conflict misses (case %d)" % n)
                 compared += 1
                 if pol == "OPT" and seq.count("M") != exhaustive_min_misses(accesses, sets, ways):
                     sys.exit("OPT is not minimal in case %d" % n)
-    print("Cross-check: %d cases x %d policies = %d runs match, OPT minimal in all %d cases"
+    print("Cross-check: %d cases x %d policies = %d runs match (incl. 3C), OPT minimal in all %d cases"
           % (cases, len(POLICIES), compared, cases))
 
 

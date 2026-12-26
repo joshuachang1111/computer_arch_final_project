@@ -5,7 +5,8 @@
 #   2. 每個 trace 的 accesses 等於 manifest.csv 的 access_count（確認 trace 讀取正確）
 #   3. 同一個 trace 在所有 config / policy 下的 accesses 都相同
 #   4. OPT 的 misses 不能比任何 policy 多（理論下界）
-#   5. direct-mapped（ways=1）時，所有 policy 的 misses 必須相同（沒有選擇空間）
+#   5. 3C 三類加總 == misses；block 為 64 B 時 compulsory == manifest 的 unique_blocks64
+#   6. direct-mapped（ways=1）時，所有 policy 的 misses 必須相同（沒有選擇空間）
 #
 # 用法：./scripts/check_results.sh <results.csv> [manifest.csv]
 
@@ -22,7 +23,7 @@ BEGIN {
             split(line, f, ",")
             if (f[1] == "id") continue
             n = split(f[5], parts, "/"); name = parts[n]; sub(/\.trace$/, "", name)
-            expected[name] = f[9]
+            expected[name] = f[9]; unique[name] = f[14]
         }
     }
 }
@@ -36,6 +37,11 @@ NR == 1 { next }   # 表頭
 
     if (manifest != "" && ($1 in expected) && expected[$1] != $10) {
         print "  FAIL " $1 " accesses=" $10 " but manifest says " expected[$1]; bad++
+    }
+
+    if ($30 + $31 + $32 != $12) { print "  FAIL 3C sum != misses: " $1 " " $2 " " $9; bad++ }
+    if (($1 in unique) && $4 == 64 && $30 != unique[$1]) {
+        print "  FAIL " $1 " compulsory=" $30 " but manifest unique_blocks64=" unique[$1]; bad++
     }
 
     k = $1 SUBSEP $2 SUBSEP $8
@@ -59,6 +65,7 @@ END {
     if (manifest != "") printf "; matches manifest: %d/%d", checked, ntrace
     nopt = 0; for (k in opt) nopt++
     if (nopt) printf "; OPT <= all policies: %s (%d cases)", (bad ? "see above" : "OK"), nopt
+    printf "; 3C sums and compulsory counts: %s", (bad ? "see above" : "OK")
     printf "\n"
     if (bad) { printf "  %d check(s) FAILED\n", bad; exit 1 }
     print "  All checks passed."

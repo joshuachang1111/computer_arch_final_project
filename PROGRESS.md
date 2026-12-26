@@ -3,8 +3,8 @@
 > 每完成一個階段就更新這份檔案。最後更新：2026-12-26
 
 ## 目前狀態
-**第 4 階段完成**：加入 SRRIP、BRRIP 和 OPT（理論下界），正式實驗擴充成 10 benchmark × 4 config × 6 policy = 240 筆（約 6 秒）。
-**下一步**：第 5 階段，3C miss 分類。最後再一起討論報告（篇幅上限：一張 A4 正反兩面，最多兩頁）。
+**第 5 階段完成**：每個 miss 都能分成 compulsory / capacity / conflict，報告可以解釋「為什麼 miss」。
+**下一步**：第 6 階段，XOR indexing（目標：16KiB 時的 conflict miss）。最後再一起討論報告（篇幅上限：一張 A4 正反兩面，最多兩頁）。
 
 
 ---
@@ -18,7 +18,7 @@
 | 2 | 批次自動化：`run_all.sh` → `results/*.csv`，自動檢查和摘要 | ✅ 完成 |
 | 3 | Cost model：misses / cycles / AMAT / 記憶體流量（write-back、write-through），手算驗證 | ✅ 完成 |
 | 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ✅ 完成 |
-| 5 | 3C miss 分類（compulsory / capacity / conflict） | ⬜ |
+| 5 | 3C miss 分類（compulsory / capacity / conflict） | ✅ 完成 |
 | 6 | XOR indexing | ⬜ |
 | 7 | 實驗 E1～E7、畫圖 | ⬜ |
 | 8 | 報告：一張 A4 正反兩面，最多兩頁（含 LLM 使用說明） | ⬜ |
@@ -47,6 +47,7 @@ make clean
 | `run_matmul_ablation.sh` | 產生 i-j-k、i-k-j、分塊三種矩陣乘法 trace，先確認能逐位元組重現 B04/B05，再比較 → `results/matmul_ablation.csv` |
 | `run_tests.sh` | 手算的 cost model 和 policy 測試（`tests/expected_*.txt`） |
 | `crosscheck.py` | 獨立 Python 實作交叉比對，並用窮舉驗證 OPT |
+| `summarize_3c.sh` | 每個 benchmark 的 miss 原因（第二個參數選 policy，預設 LRU） |
 | `summarize.sh` | CSV → 每個 config 一張表（`*` 標最低）；第二個參數選指標：`miss_rate`（預設）、`amat`、`traffic_wb_bytes`、`total_writebacks`… |
 
 `-c` 和 `-t` 都可以給多次；程式依 trace → config → policy 的順序執行，每份 trace 只讀一次。
@@ -104,6 +105,7 @@ policy.h            [Policy Core] 抽象介面 reset / onHit / onFill / chooseVi
 policy_factory.cpp  名稱 → policy 物件（新增 policy 在這裡登記）
 policies/           fifo / lru / nru / rrip（SRRIP、BRRIP）/ opt
 stats.h             [Evaluator] 計數
+miss_classifier.*    [Evaluator] 3C 分類（和同容量的全相聯 LRU 比較）
 cost_model.{h,cpp}  [Evaluator] 由計數算 cycles、AMAT、流量
 reporter.{h,cpp}    [Output] 文字 / CSV 輸出
 util.{h,cpp}        字串小工具
@@ -149,16 +151,18 @@ util.{h,cpp}        字串小工具
 | 獨立 Python 實作交叉比對：300 個隨機案例 × 6 policy，逐筆 hit/miss、writeback、dirty 全部一致；故意改錯 BRRIP 週期會被抓到 | ✅ |
 | OPT：300 個案例都等於窮舉的最少 miss；正式實驗 40 種組合都 ≤ 其他 policy | ✅ |
 | 加入新 policy 後，FIFO/LRU/NRU 的 120 筆結果完全不變 | ✅ |
+| 3C 手算測試 6/6 PASS；Python 用 stack distance 重算，1800 次全部一致；只有 1 個 set 時 LRU 的 conflict = 0 | ✅ |
+| 正式實驗 240 筆：3C 加總 = misses，compulsory = manifest 的 unique_blocks64 | ✅ |
 | Cost model 手算測試：4/4 PASS；反向測試（改錯預期值）→ 正確 FAIL | ✅ |
 
 ## 初步觀察（之後寫進分析）
 資料來源：`results/formal_results.csv`
-- **B01 循環**：4-way（4KiB、16KiB）三個 policy 都是 **100% miss**，循環長度（5、9 個衝突 block）大於 way 數 → 經典 thrashing。8-way 時降到 2.24% = 224 次 miss，**正好等於 manifest 的 224 個不同 block** → 只剩第一次碰到的 compulsory miss。（9 個的循環在 8-way 沒有 thrash，原因待 3C 分析確認，推測是 config 改變後，那 9 個 block 不再擠在同一個 set。）
+- **B01 循環**：4-way（4KiB、16KiB）三個 policy 都是 **100% miss**，循環長度（5、9 個衝突 block）大於 way 數 → 經典 thrashing。8-way 時降到 2.24% = 224 次 miss，**正好等於 manifest 的 224 個不同 block** → 只剩第一次碰到的 compulsory miss。（9 個 block 的循環在 64KiB/8-way 沒有 thrash，是因為 set 從 64 變成 128，9 個 block 分散成每個 set 最多 5 個，放得進 8-way。）
 - **LRU 整體最好，NRU 很接近，FIFO 最差**：例如 16KiB 的總 misses：FIFO 2.57M、LRU 2.36M、NRU 2.33M（NRU 小勝，主要贏在 B08）。
 - **B02 掃描汙染**：LRU 在 64KiB 以上都是 38.08% = 3808 次 miss（16KiB 是 38.18%，已經很接近），**正好等於 manifest 的 3808 個不同 block** → 全是 compulsory miss，加容量也救不了。但 FIFO 在 16KiB 是 43.76%，比 LRU 多 → FIFO 會把 hot set 踢掉（不知道它們常被用到）。4KiB 時 LRU 也失守（58.81%）→ 這正是 SRRIP 要解決的情境。
 - **B04 vs B05（矩陣乘法）**：B05 同時做了「16×16 分塊」和「塊內迴圈改成 i-k-j」。用自寫產生器（已確認能逐位元組重現 B04、B05）多做一個「i-k-j 不分塊」版本來拆開兩個因素（LRU）：
-  - 4KiB：i-j-k 25.52% → i-k-j 3.22% → 分塊 3.52%：**主要功臣是迴圈順序**；B 的一欄在 4KiB 只落在 2 個 set（8 個位置放 64 個 block）
-  - 16KiB：i-j-k 25.50% → i-k-j 3.22% → 分塊 **0.51%**：cache 放得下 3 個 2KB tile 時，分塊才有額外效果
+  - 4KiB：i-j-k 25.52% → i-k-j 3.22% → 分塊 3.52%：**主要功臣是迴圈順序**。3C 顯示 i-j-k 在 4KiB 幾乎全是 **capacity** miss（25.38%，conflict 0%）：B 的一欄就要 64 個 block，剛好等於整個 cache
+  - 16KiB：i-j-k 25.50% → i-k-j 3.22% → 分塊 **0.51%**。3C 顯示 4KiB 時分塊的 miss 主要是 **conflict**（2.93%；全相聯只要 0.59%）→ 容量其實夠，是 set 太擠讓分塊失效；16KiB 時 conflict 降到 0.14%，分塊才發揮效果
   - 64KiB 以上都只剩 1536 次 compulsory miss
   - i-k-j 的 33,792 次 miss 可以手算：B 的列每次重新載入 64×64×8 = 32,768，加上 A、C 各 512 → 完全吻合
   - → **軟體存取順序的影響（約 8 倍）遠大於 policy（幾個 %）**
@@ -176,6 +180,14 @@ util.{h,cpp}        字串小工具
 - **排名取決於怎麼加總**：16KiB 時 BRRIP 的平均 miss rate 最低（29.88%，LRU 34.68%），但總 miss 數反而比 LRU 多（2.43M vs 2.36M），因為 B09 有 200 萬次存取 → 報告要說明用哪種平均。
 - **SRRIP 最穩**：四種大小的平均 miss rate 都和 LRU 差不多或略好（最多差 0.7 個百分點）。
 - 加入新 policy 後，用 AMAT 評分的最佳 policy 仍和用 miss 評分相同（40/40）。
+
+**第 5 階段的觀察（3C，LRU，佔總存取次數的 %）**
+- **同樣是 100% miss，原因可以完全不同**：B01 在 4KiB 是 capacity 97.76%，在 16KiB 是 conflict 97.76%。16KiB 放得下全部，但每一輪循環只用到 64 個 set 裡的 16 個，每個 set 擠 5～9 個 block。
+- **16KiB/4-way 的主要問題是 conflict**：B01 97.76%、B03 41.25%、B10 35.82%、B04 22.28%、B08 17.56% → 這些是第 6 階段 XOR indexing 的目標。
+- **64KiB/8-way 時 conflict 幾乎消失**（最多 1.13%），剩下的是 compulsory 和 capacity。注意：容量、set 數、way 數同時改變，不能只歸因於 way。
+- **B08 在 4KiB 約 99% miss** 是 capacity（96.13%）：working set 遠大於 cache。
+- **B02 在 64KiB 以上全是 compulsory**（38.08%），換 policy 或加大容量都沒用。
+- 對 LRU 以外的 policy，conflict 還混有 policy 選擇的影響，所以報告以 LRU 的分類為主。
 
 **Cost model 的觀察**（預設參數 1/100/100）：
 - **換成 AMAT 或流量評分，每一列的最佳 policy 都沒有改變**：writeback 數量和 miss 數量高度相關，只有次要名次會變（例如 16KiB 的 B05：FIFO 和 LRU 的 miss rate 同樣是 0.51%，但 AMAT 是 FIFO 1.66 < LRU 1.69）。

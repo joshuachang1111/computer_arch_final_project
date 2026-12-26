@@ -30,6 +30,7 @@ void printAccess(std::ostream& out, uint64_t idx, const Access& a, const AccessR
 }  // namespace
 
 RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
+                        const std::vector<ReferenceOutcome>& reference,
                         const std::string& policyName, const std::string& indexingName,
                         const CostParams& costParams, std::ostream* verboseOut) {
     // 每次實驗都建立全新的 cache 與 policy → 不會殘留上一次的狀態
@@ -50,7 +51,7 @@ RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
     for (size_t i = 0; i < trace.accesses.size(); ++i) {
         const Access& a = trace.accesses[i];
         AccessResult r = cache.access(a);
-        result.stats.record(a, r);
+        result.stats.record(a, r, reference[i]);
         if (verboseOut) printAccess(*verboseOut, i + 1, a, r, cfg.offsetBits);
     }
     result.stats.dirtyAtEnd = cache.countDirtyLines();
@@ -72,8 +73,11 @@ int runFromOptions(const Options& opt) {
     for (const std::string& tracePath : opt.tracePaths) {
         Trace trace = loadTrace(tracePath);
         for (const CacheConfig& cfg : configs) {
+            // 3C 分類的基準和 policy 無關，每組 (trace, config) 只算一次
+            const std::vector<ReferenceOutcome> reference =
+                simulateFullyAssociativeLru(trace.accesses, cfg);
             for (const std::string& policy : opt.policies) {
-                RunResult r = runExperiment(trace, cfg, policy, opt.indexing, opt.cost,
+                RunResult r = runExperiment(trace, cfg, reference, policy, opt.indexing, opt.cost,
                                             opt.verbose ? &std::cerr : nullptr);
                 reporter.report(r);
             }

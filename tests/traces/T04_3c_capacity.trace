@@ -1,0 +1,23 @@
+# T04_3c_capacity：分辨 capacity miss，以及「實際 hit、但全相聯 LRU 會 miss」的情況
+# Config：tests/configs/tiny_16B_2set_2way.org（總共只能放 4 個 block）
+# 循環存取 5 個 block（0~4）兩輪；block 0、2、4 在 set 0，block 1、3 在 set 1
+#
+#  #         1  2  3  4  5 | 6  7  8  9  10
+#  block     0  1  2  3  4 | 0  1  2  3  4
+#  全相聯LRU M  M  M  M  M | M  M  M  M  M   5 個 block 循環放進 4 個位置 → 全部 miss
+#  實際 LRU  M  M  M  M  M | M  H  M  H  M   set 0：3 個搶 2 個位置 → miss
+#                                            set 1：2 個剛好放得下 → hit
+# 分類（LRU）：前 5 次 = compulsory 5；#6 #8 #10 全相聯也 miss = capacity 3；conflict 0
+# 總 miss 8，但全相聯 LRU 是 10：#7、#9 因為分 set 而受到保護
+#
+# 對照 T02（3 個 block 循環，全部在 set 0）：全相聯放得下 3 個 → 後 6 次都是 conflict
+L 0x00000000
+L 0x00000010
+L 0x00000020
+L 0x00000030
+L 0x00000040
+L 0x00000000
+L 0x00000010
+L 0x00000020
+L 0x00000030
+L 0x00000040

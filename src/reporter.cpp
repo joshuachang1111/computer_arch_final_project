@@ -28,7 +28,8 @@ void Reporter::begin() {
                 "accesses,hits,misses,miss_rate,reads,writes,read_misses,write_misses,"
                 "evictions,writebacks,dirty_at_end,cost_misses,"
                 "total_writebacks,hit_latency,miss_penalty,wb_penalty,"
-                "total_cycles,amat,traffic_wb_bytes,traffic_wt_bytes\n";
+                "total_cycles,amat,traffic_wb_bytes,traffic_wt_bytes,"
+                "compulsory_misses,capacity_misses,conflict_misses,fa_lru_misses\n";
     }
 }
 
@@ -50,6 +51,8 @@ void Reporter::reportText(const RunResult& r) {
          << "Accesses    : " << s.accesses << "  (reads " << s.reads << ", writes " << s.writes << ")\n"
          << "Hits        : " << s.hits << "\n"
          << "Misses      : " << s.misses << "  (read " << s.readMisses << ", write " << s.writeMisses << ")\n"
+         << "Miss causes : compulsory " << s.compulsoryMisses << ", capacity " << s.capacityMisses
+         << ", conflict " << s.conflictMisses << "  (fully-assoc LRU: " << s.faLruMisses << " misses)\n"
          << "Miss rate   : " << formatDouble(s.missRate() * 100, 4) << " %\n"
          << "Evictions   : " << s.evictions << "  (writebacks " << s.writebacks
          << ", dirty at end " << s.dirtyAtEnd << ")\n"
@@ -83,5 +86,7 @@ void Reporter::reportCsv(const RunResult& r) {
          << formatCompact(r.costParams.hitLatency) << ',' << formatCompact(r.costParams.missPenalty) << ','
          << formatCompact(r.costParams.writebackPenalty) << ','
          << formatCompact(r.cost.totalCycles) << ',' << formatDouble(r.cost.amat, 6) << ','
-         << r.cost.trafficWB << ',' << r.cost.trafficWT << '\n';
+         << r.cost.trafficWB << ',' << r.cost.trafficWT << ','
+         << s.compulsoryMisses << ',' << s.capacityMisses << ',' << s.conflictMisses << ','
+         << s.faLruMisses << '\n';
 }

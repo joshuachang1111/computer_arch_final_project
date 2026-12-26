@@ -7,11 +7,13 @@
 #include "cli.h"
 #include "config.h"
 #include "cost_model.h"
+#include "miss_classifier.h"
 #include "stats.h"
 #include "trace.h"
 
 #include <ostream>
 #include <string>
+#include <vector>
 
 struct RunResult {
     std::string traceName;
@@ -24,8 +26,10 @@ struct RunResult {
     CostReport  cost;
 };
 
-// 跑一次實驗。verboseOut 不是 nullptr 時，逐筆印出每次存取的 hit/miss。
+// 跑一次實驗。reference 是同一組 (trace, cfg) 的全相聯 LRU 結果，用來做 3C 分類。
+// verboseOut 不是 nullptr 時，逐筆印出每次存取的 hit/miss。
 RunResult runExperiment(const Trace& trace, const CacheConfig& cfg,
+                        const std::vector<ReferenceOutcome>& reference,
                         const std::string& policyName, const std::string& indexingName,
                         const CostParams& costParams, std::ostream* verboseOut);
 

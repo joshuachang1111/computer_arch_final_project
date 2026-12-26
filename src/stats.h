@@ -4,6 +4,7 @@
 #define CACHESIM_STATS_H
 
 #include "cache.h"
+#include "miss_classifier.h"
 #include "types.h"
 
 #include <cstdint>
@@ -20,7 +21,13 @@ struct Stats {
     uint64_t writebacks  = 0;   // 被取代的 block 是 dirty 的次數
     uint64_t dirtyAtEnd  = 0;   // 實驗結束時仍在 cache 中的 dirty block 數
 
-    void record(const Access& a, const AccessResult& r) {
+    // 3C 分類（定義見 miss_classifier.h）；三類加總 = misses
+    uint64_t compulsoryMisses = 0;
+    uint64_t capacityMisses   = 0;
+    uint64_t conflictMisses   = 0;
+    uint64_t faLruMisses      = 0;   // 同容量全相聯 LRU 的總 miss 數（對照用）
+
+    void record(const Access& a, const AccessResult& r, ReferenceOutcome ref) {
         ++accesses;
         if (a.isWrite) ++writes; else ++reads;
         if (r.hit) {
@@ -28,6 +35,14 @@ struct Stats {
         } else {
             ++misses;
             if (a.isWrite) ++writeMisses; else ++readMisses;
+        }
+        if (ref != ReferenceOutcome::FullyAssocHit) ++faLruMisses;
+        if (!r.hit) {
+            switch (ref) {
+                case ReferenceOutcome::FirstTouch:     ++compulsoryMisses; break;
+                case ReferenceOutcome::FullyAssocMiss: ++capacityMisses;   break;
+                case ReferenceOutcome::FullyAssocHit:  ++conflictMisses;   break;
+            }
         }
         if (r.evicted) ++evictions;
         if (r.writeback) ++writebacks;

@@ -76,3 +76,4 @@ echo "[4/4] 摘要（* = 該列最低）"
 ./scripts/summarize.sh "$OUT_CSV" miss_rate
 echo
 echo "其他指標：./scripts/summarize.sh $OUT_CSV amat | traffic_wb_bytes | total_writebacks"
+echo "miss 的原因：./scripts/summarize_3c.sh $OUT_CSV [policy]"
