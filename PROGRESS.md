@@ -3,8 +3,8 @@
 > 每完成一個階段就更新這份檔案。最後更新：2026-12-26
 
 ## 目前狀態
-**第 6 階段完成**：加入 XOR indexing，並用 3C 的預測來檢驗（結果有中有錯，原因都已從 trace 查出）。
-**下一步**：第 7 階段，挑出報告要用的圖表。最後再一起討論報告（篇幅上限：一張 A4 正反兩面，最多兩頁）。
+**第 7 階段完成**：報告用的 1 張主表和 3 張圖都在 `report/figures.xlsx`（Excel 原生圖表，可直接編輯）。
+**下一步**：第 8 階段，一起寫報告（篇幅上限：一張 A4 正反兩面，最多兩頁）。
 
 
 ---
@@ -20,7 +20,7 @@
 | 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ✅ 完成 |
 | 5 | 3C miss 分類（compulsory / capacity / conflict） | ✅ 完成 |
 | 6 | XOR indexing | ✅ 完成 |
-| 7 | 實驗 E1～E7、畫圖 | ⬜ |
+| 7 | 實驗 E1～E7、畫圖 | ✅ 完成 |
 | 8 | 報告：一張 A4 正反兩面，最多兩頁（含 LLM 使用說明） | ⬜ |
 | 9 | 打包 `<學號>.tar.gz`、在 nthucad 上測試 | ⬜ |
 
@@ -49,6 +49,7 @@ make clean
 | `run_tests.sh` | 手算的 cost model 和 policy 測試（`tests/expected_*.txt`） |
 | `crosscheck.py` | 獨立 Python 實作交叉比對，並用窮舉驗證 OPT |
 | `run_indexing.sh`、`compare_indexing.sh` | 跑 XOR 並和 LSB 並排比較（參數選 policy，預設 LRU） |
+| `make_figures.py` | 由 CSV 產生 `report/figures.xlsx`（只在自己的電腦跑，需要 `xlsxwriter`） |
 | `summarize_3c.sh` | 每個 benchmark 的 miss 原因（第二個參數選 policy，預設 LRU） |
 | `summarize.sh` | CSV → 每個 config 一張表（`*` 標最低）；第二個參數選指標：`miss_rate`（預設）、`amat`、`traffic_wb_bytes`、`total_writebacks`… |
 
@@ -154,6 +155,8 @@ util.{h,cpp}        字串小工具
 | 獨立 Python 實作交叉比對：300 個隨機案例 × 6 policy，逐筆 hit/miss、writeback、dirty 全部一致；故意改錯 BRRIP 週期會被抓到 | ✅ |
 | OPT：300 個案例都等於窮舉的最少 miss；正式實驗 40 種組合都 ≤ 其他 policy | ✅ |
 | 加入新 policy 後，FIFO/LRU/NRU 的 120 筆結果完全不變 | ✅ |
+| nthucad 實機（使用者手動執行，版本 `42169a3`）：LSB + XOR 共 480 筆和 GitHub 上的結果完全相同 | ✅ |
+| `report/figures.xlsx`：用 Excel 完整重算公式，數字和正式結果一致 | ✅ |
 | Indexing 手算測試 6/6 PASS（逐筆比對 set 編號和 hit/miss）；Python 交叉比對隨機使用 LSB / XOR，1800 次一致；故意改錯位移會被抓到 | ✅ |
 | XOR 240 筆：accesses、compulsory、全相聯 LRU misses 都和 LSB 相同（這些與 indexing 無關） | ✅ |
 | 3C 手算測試 6/6 PASS；Python 用 stack distance 重算，1800 次全部一致；只有 1 個 set 時 LRU 的 conflict = 0 | ✅ |
