@@ -8,6 +8,8 @@ bin/
 # 課程提供的 benchmark 不放進 repo（放在 ../cache_benchmarks_student）
 cache_benchmarks_student/
 *.trace
+# 例外：自己設計的測試 trace 要放進 repo，否則 make test 會找不到檔案
+!tests/traces/*.trace
 
 # 系統與編輯器檔案
 .DS_Store

@@ -11,6 +11,7 @@ policies (FIFO, LRU, NRU, with more to come) on the course benchmark suite.
 make            # builds bin/cachesim (g++, C++11)
 make sanity       # runs the 3 sanity traces x 3 policies against expected results
 make test         # sanity + hand-checked cost-model tests
+make ablation     # matmul loop-order vs tiling study -> results/matmul_ablation.csv
 make experiments  # 10 benchmarks x 4 formal configs x all policies -> results/formal_results.csv
 ```
 

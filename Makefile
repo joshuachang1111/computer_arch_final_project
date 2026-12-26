@@ -3,6 +3,7 @@
 #   make sanity       編譯並跑 sanity 驗證
 #   make test         sanity + 手算的 cost model 測試
 #   make experiments  跑正式實驗（10 benchmark × 4 config × 全部 policy）
+#   make ablation     矩陣乘法對照實驗（迴圈順序 vs 分塊）
 #   make clean        清除編譯產物
 
 CXX      ?= g++
@@ -13,7 +14,7 @@ SRCS := $(wildcard src/*.cpp) $(wildcard src/policies/*.cpp)
 OBJS := $(patsubst src/%.cpp,build/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
-.PHONY: all clean sanity test experiments
+.PHONY: all clean sanity test experiments ablation
 
 all: $(TARGET)
 
@@ -26,6 +27,11 @@ build/%.o: src/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
+# trace 產生器：獨立的小工具，不屬於模擬器本體
+bin/gen_matmul: tools/gen_matmul.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -o $@ $<
+
 sanity: $(TARGET)
 	./scripts/run_sanity.sh
 
@@ -35,6 +41,9 @@ test: $(TARGET)
 
 experiments: $(TARGET)
 	./scripts/run_all.sh
+
+ablation: $(TARGET) bin/gen_matmul
+	./scripts/run_matmul_ablation.sh
 
 clean:
 	rm -rf build bin

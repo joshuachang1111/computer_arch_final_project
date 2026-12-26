@@ -1,6 +1,6 @@
 # Cache Policy 評估框架：進度紀錄
 
-> 每完成一個階段就更新這份檔案。最後更新：2026-12-06
+> 每完成一個階段就更新這份檔案。最後更新：2026-12-26
 
 ## 目前狀態
 **第 3 階段完成**：cost model 除了 miss 數，還能算總 cycles、AMAT、記憶體流量（write-back 和 write-through 對照），參數可以調整，並且用手算的例子驗證過（4/4 PASS）。
@@ -32,6 +32,7 @@ make              # 編譯 → bin/cachesim
 make sanity       # 跑 sanity 驗證（9 筆，和 expected_results.txt 比對）
 make test         # sanity + 手算的 cost model 測試
 make experiments  # 正式實驗 → results/formal_results.csv，自動檢查 + 摘要表
+make ablation     # 矩陣乘法對照實驗：迴圈順序 vs 分塊
 make clean
 ```
 
@@ -41,6 +42,7 @@ make clean
 | `run_sanity.sh` | 3 個 sanity trace × FIFO/LRU/NRU，和標準答案比對 |
 | `run_all.sh` | 10 benchmark × 4 formal config × 全部 policy → `results/formal_results.csv`、`results/run_info.txt` |
 | `check_results.sh` | 不需標準答案的檢查：hits+misses=accesses、access 數和 manifest 一致、1-way 時各 policy 結果相同 |
+| `run_matmul_ablation.sh` | 產生 i-j-k、i-k-j、分塊三種矩陣乘法 trace，先確認能逐位元組重現 B04/B05，再比較 → `results/matmul_ablation.csv` |
 | `run_tests.sh` | 手算的 cost model 測試（`tests/expected_cost.txt`） |
 | `summarize.sh` | CSV → 每個 config 一張表（`*` 標最低）；第二個參數選指標：`miss_rate`（預設）、`amat`、`traffic_wb_bytes`、`total_writebacks`… |
 
@@ -143,8 +145,14 @@ util.{h,cpp}        字串小工具
 資料來源：`results/formal_results.csv`
 - **B01 循環**：4-way（4KiB、16KiB）三個 policy 都是 **100% miss**，循環長度（5、9 個衝突 block）大於 way 數 → 經典 thrashing。8-way 時降到 2.24% = 224 次 miss，**正好等於 manifest 的 224 個不同 block** → 只剩第一次碰到的 compulsory miss。（9 個的循環在 8-way 沒有 thrash，原因待 3C 分析確認，推測是 config 改變後，那 9 個 block 不再擠在同一個 set。）
 - **LRU 整體最好，NRU 很接近，FIFO 最差**：例如 16KiB 的總 misses：FIFO 2.57M、LRU 2.36M、NRU 2.33M（NRU 小勝，主要贏在 B08）。
-- **B02 掃描汙染**：LRU 在 16KiB 以上都是 38.08% = 3808 次 miss，**正好等於 manifest 的 3808 個不同 block** → 全是 compulsory miss，加容量也救不了。但 FIFO 在 16KiB 是 43.76%，比 LRU 多 → FIFO 會把 hot set 踢掉（不知道它們常被用到）。4KiB 時 LRU 也失守（58.81%）→ 這正是 SRRIP 要解決的情境。
-- **B04 vs B05（矩陣乘法）**：4KiB 時 naive 25.5%、blocked 3.5% → **改寫程式（blocking）的效果遠大於換 policy**。
+- **B02 掃描汙染**：LRU 在 64KiB 以上都是 38.08% = 3808 次 miss（16KiB 是 38.18%，已經很接近），**正好等於 manifest 的 3808 個不同 block** → 全是 compulsory miss，加容量也救不了。但 FIFO 在 16KiB 是 43.76%，比 LRU 多 → FIFO 會把 hot set 踢掉（不知道它們常被用到）。4KiB 時 LRU 也失守（58.81%）→ 這正是 SRRIP 要解決的情境。
+- **B04 vs B05（矩陣乘法）**：B05 同時做了「16×16 分塊」和「塊內迴圈改成 i-k-j」。用自寫產生器（已確認能逐位元組重現 B04、B05）多做一個「i-k-j 不分塊」版本來拆開兩個因素（LRU）：
+  - 4KiB：i-j-k 25.52% → i-k-j 3.22% → 分塊 3.52%：**主要功臣是迴圈順序**；B 的一欄在 4KiB 只落在 2 個 set（8 個位置放 64 個 block）
+  - 16KiB：i-j-k 25.50% → i-k-j 3.22% → 分塊 **0.51%**：cache 放得下 3 個 2KB tile 時，分塊才有額外效果
+  - 64KiB 以上都只剩 1536 次 compulsory miss
+  - i-k-j 的 33,792 次 miss 可以手算：B 的列每次重新載入 64×64×8 = 32,768，加上 A、C 各 512 → 完全吻合
+  - → **軟體存取順序的影響（約 8 倍）遠大於 policy（幾個 %）**
+  - 重現方式：`make ablation`（`tools/gen_matmul.cpp` + `scripts/run_matmul_ablation.sh` → `results/matmul_ablation.csv`）
 - **B09**：4KiB 時 LRU 6.50% 明顯優於 FIFO/NRU 的 8.09%；容量加大後三者相同。
 - **B08**：4KiB 時三個 policy 都約 99% miss（working set 遠大於 cache）；16KiB 時 NRU 35.9% < LRU 37.6% < FIFO 44.3%。
 - **容量夠大時（256KiB），policy 差異幾乎消失** → policy 只有在「cache 裝不下但差一點」的時候才重要。
