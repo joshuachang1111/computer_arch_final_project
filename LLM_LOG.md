@@ -15,6 +15,7 @@
 | 2026-12-26 | 對照實驗 | 產生器改寫成 C++ 並加入 repo（`make ablation`） | 腳本每次執行都先確認產生的 trace 和官方 B04/B05 逐位元組相同；另外從全新 clone 執行測試 | 發現 LLM 先前的疏失：`.gitignore` 的 `*.trace` 把手算測試的 T01 也排除了，GitHub 版本的 `make test` 會失敗；B02「只剩 compulsory miss」的敘述也更正為 64KiB 以上才成立 |
 | 2026-12-26 | 第 4 階段 | 實作 SRRIP、BRRIP、OPT、手算測試和 Python 交叉比對 | ① 手算 T02、T03 共 12 組逐筆序列 ② 用不同寫法的 Python 版比對 1800 次執行 ③ 窮舉確認 OPT 最少 ④ 故意改錯 BRRIP，確認會被抓到 ⑤ 舊 policy 的 120 筆結果不變 | 限制：C++ 和 Python 兩個版本都由 LLM 寫，可能對規則有相同的誤解，所以手算測試仍需要我親自驗算 |
 | 2026-12-26 | 第 5 階段 | 實作 3C 分類、手算測試，擴充 Python 比對 | ① 手算 6 組 ② Python 用 stack distance 重算，1800 次一致 ③ 240 筆加總 = misses，compulsory = manifest 的不同 block 數 ④ 原有 29 個欄位完全不變 | **推翻 LLM 之前的解釋**：曾說 B04 在 4KiB 是「擠進 2 個 set」、B05 是「放不下 3 個 tile」，3C 數據顯示正好相反（B04 是 capacity、B05 是 conflict），已更正 |
+| 2026-12-26 | 第 6 階段 | 實作 XOR indexing、手算測試、LSB / XOR 比較；先用 3C 寫下預測再跑實驗 | ① 手算 6 組 set 編號和 hit/miss ② Python 隨機比對 1800 次 ③ 故意改錯位移會被抓到 ④ 與 indexing 無關的計數，兩邊 240 筆相同 | **LLM 的預測錯了兩個**：說 B01、B08 在 16KiB 會改善，實際都沒變；分析 trace 後才找出原因。另外 BRRIP 的異常變化讓我們懷疑計數器有問題，改週期和用亂數重跑後排除，並更正了第 4 階段對 B09 的解釋 |
 
 ## 使用原則
 - 遵守 nthucad 規定：AI 工具只在本機使用，不連上伺服器；伺服器上的操作全部由我親手執行。

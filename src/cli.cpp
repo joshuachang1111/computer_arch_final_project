@@ -74,7 +74,7 @@ void printUsage(std::ostream& out) {
            "  -c, --config <file>     cache configuration (.org); may be given multiple times\n"
            "  -t, --trace <file>      trace file; may be given multiple times\n"
            "  -p, --policy <list>     comma-separated policies, or 'all' (default: all)\n"
-           "  -i, --indexing <name>   set indexing scheme (default: LSB)\n"
+           "  -i, --indexing <name>   set indexing scheme: LSB or XOR (default: LSB)\n"
            "  -v, --verbose           print every access (hit/miss) to stderr\n"
            "      --csv               CSV output instead of text\n"
            "      --no-header         omit the CSV header line\n"

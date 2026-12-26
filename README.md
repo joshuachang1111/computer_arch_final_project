@@ -11,6 +11,7 @@ policies (FIFO, LRU, NRU, SRRIP, BRRIP, and Belady's OPT as a lower bound) on th
 make            # builds bin/cachesim (g++, C++11)
 make sanity       # runs the 3 sanity traces x 3 policies against expected results
 make test         # sanity + hand-checked cost-model and policy tests
+make indexing     # LSB vs XOR set indexing (run make experiments first)
 make crosscheck   # compare with an independent Python model (needs python3)
 make ablation     # matmul loop-order vs tiling study -> results/matmul_ablation.csv
 make experiments  # 10 benchmarks x 4 formal configs x all policies -> results/formal_results.csv

@@ -13,7 +13,7 @@ struct Options {
     std::vector<std::string> configPaths;   // -c（可以給多次）
     std::vector<std::string> tracePaths;    // -t（可以給多次）
     std::vector<std::string> policies;      // -p FIFO,LRU,NRU 或 all
-    std::string indexing = "LSB";           // -i
+    std::string indexing = "LSB";           // -i LSB 或 XOR
     bool verbose = false;                   // -v：逐筆印出 hit/miss（印到 stderr）
     bool csv = false;                       // --csv
     bool printHeader = true;                // --no-header：CSV 不印表頭（方便多次輸出接在一起）

@@ -1,0 +1,26 @@
+# T05_xor_hurts：XOR indexing 反而變差的例子（說明 XOR 不是免費的午餐）
+# Config：tests/configs/tiny_16B_2set_2way.org（2 個 set → index 只有 1 bit）
+#
+#   LSB：set = block 的 bit0
+#   XOR：set = bit0 XOR bit1
+#
+#   位址   block  二進位  LSB  XOR
+#   0x00   0      000     0    0
+#   0x30   3      011     1    1^1 = 0
+#   0x40   4      100     0    0^0 = 0
+#
+# 循環 0、3、4 三輪：
+#   LSB：set 0 放 {0,4}、set 1 放 {3} → 都放得下 → MMMHHHHHH
+#   XOR：三個都擠進 set 0，只有 2 個 way  → LRU 每次都 miss → MMMMMMMMM
+#
+# 對照 T02（block 0、2、4）：LSB 全擠在 set 0 → 9 次全 miss；
+#   XOR 把 block 2（010 → 0^1 = 1）分到 set 1 → MMMHHHHHH
+L 0x00000000
+L 0x00000030
+L 0x00000040
+L 0x00000000
+L 0x00000030
+L 0x00000040
+L 0x00000000
+L 0x00000030
+L 0x00000040

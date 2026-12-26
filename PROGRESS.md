@@ -3,8 +3,8 @@
 > 每完成一個階段就更新這份檔案。最後更新：2026-12-26
 
 ## 目前狀態
-**第 5 階段完成**：每個 miss 都能分成 compulsory / capacity / conflict，報告可以解釋「為什麼 miss」。
-**下一步**：第 6 階段，XOR indexing（目標：16KiB 時的 conflict miss）。最後再一起討論報告（篇幅上限：一張 A4 正反兩面，最多兩頁）。
+**第 6 階段完成**：加入 XOR indexing，並用 3C 的預測來檢驗（結果有中有錯，原因都已從 trace 查出）。
+**下一步**：第 7 階段，挑出報告要用的圖表。最後再一起討論報告（篇幅上限：一張 A4 正反兩面，最多兩頁）。
 
 
 ---
@@ -19,7 +19,7 @@
 | 3 | Cost model：misses / cycles / AMAT / 記憶體流量（write-back、write-through），手算驗證 | ✅ 完成 |
 | 4 | 延伸 policy：Belady OPT、SRRIP、BRRIP | ✅ 完成 |
 | 5 | 3C miss 分類（compulsory / capacity / conflict） | ✅ 完成 |
-| 6 | XOR indexing | ⬜ |
+| 6 | XOR indexing | ✅ 完成 |
 | 7 | 實驗 E1～E7、畫圖 | ⬜ |
 | 8 | 報告：一張 A4 正反兩面，最多兩頁（含 LLM 使用說明） | ⬜ |
 | 9 | 打包 `<學號>.tar.gz`、在 nthucad 上測試 | ⬜ |
@@ -31,7 +31,8 @@
 ```bash
 make              # 編譯 → bin/cachesim
 make sanity       # 跑 sanity 驗證（9 筆，和 expected_results.txt 比對）
-make test         # sanity + 手算的 cost model 和 policy 測試
+make test         # sanity + 手算的 cost model、policy、3C、indexing 測試
+make indexing     # LSB vs XOR 的比較（要先跑過 make experiments）
 make crosscheck   # 和獨立的 Python 實作逐筆比對（需要 python3，約 3 秒）
 make experiments  # 正式實驗 → results/formal_results.csv，自動檢查 + 摘要表
 make ablation     # 矩陣乘法對照實驗：迴圈順序 vs 分塊
@@ -47,6 +48,7 @@ make clean
 | `run_matmul_ablation.sh` | 產生 i-j-k、i-k-j、分塊三種矩陣乘法 trace，先確認能逐位元組重現 B04/B05，再比較 → `results/matmul_ablation.csv` |
 | `run_tests.sh` | 手算的 cost model 和 policy 測試（`tests/expected_*.txt`） |
 | `crosscheck.py` | 獨立 Python 實作交叉比對，並用窮舉驗證 OPT |
+| `run_indexing.sh`、`compare_indexing.sh` | 跑 XOR 並和 LSB 並排比較（參數選 policy，預設 LRU） |
 | `summarize_3c.sh` | 每個 benchmark 的 miss 原因（第二個參數選 policy，預設 LRU） |
 | `summarize.sh` | CSV → 每個 config 一張表（`*` 標最低）；第二個參數選指標：`miss_rate`（預設）、`amat`、`traffic_wb_bytes`、`total_writebacks`… |
 
@@ -99,7 +101,7 @@ cli.{h,cpp}         命令列參數 → Options
 runner.{h,cpp}      [Experiment Driver] 每個 (trace, policy) 建立全新 Cache 並執行
 config.{h,cpp}      [Input] 讀取 .org，檢查 2 的冪次，算 offsetBits / indexBits
 trace.{h,cpp}       [Input] 讀取 .trace，M 拆成 load + store
-indexer.{h,cpp}     地址 → set（目前：LSB）
+indexer.{h,cpp}     地址 → set（LSB、XOR）
 cache.{h,cpp}       [Cache Simulator] tag array、valid、dirty；透過 hooks 呼叫 policy
 policy.h            [Policy Core] 抽象介面 reset / onHit / onFill / chooseVictim
 policy_factory.cpp  名稱 → policy 物件（新增 policy 在這裡登記）
@@ -119,6 +121,7 @@ util.{h,cpp}        字串小工具
 5. 放入新 block（dirty = 是否為寫入）→ `policy.onFill`
 
 ### 重要設計決定（報告會用到）
+- **XOR indexing**：`set = index XOR tag 最低的 indexBits 位元`。正式結果（`formal_results.csv`）維持 LSB，XOR 另存 `xor_results.csv`。
 - **Tag 存完整的 block address**：不論用 LSB 或 XOR indexing 都能正確辨識 block。
 - **invalid way 由 Cache 選（編號最小）**：符合 NRU 規格，FIFO/LRU 不受影響。
 - **LRU recency 表示法**：每條 line 一個 64-bit 時間戳記，hit 和 fill 都更新，踢掉最小的。
@@ -151,6 +154,8 @@ util.{h,cpp}        字串小工具
 | 獨立 Python 實作交叉比對：300 個隨機案例 × 6 policy，逐筆 hit/miss、writeback、dirty 全部一致；故意改錯 BRRIP 週期會被抓到 | ✅ |
 | OPT：300 個案例都等於窮舉的最少 miss；正式實驗 40 種組合都 ≤ 其他 policy | ✅ |
 | 加入新 policy 後，FIFO/LRU/NRU 的 120 筆結果完全不變 | ✅ |
+| Indexing 手算測試 6/6 PASS（逐筆比對 set 編號和 hit/miss）；Python 交叉比對隨機使用 LSB / XOR，1800 次一致；故意改錯位移會被抓到 | ✅ |
+| XOR 240 筆：accesses、compulsory、全相聯 LRU misses 都和 LSB 相同（這些與 indexing 無關） | ✅ |
 | 3C 手算測試 6/6 PASS；Python 用 stack distance 重算，1800 次全部一致；只有 1 個 set 時 LRU 的 conflict = 0 | ✅ |
 | 正式實驗 240 筆：3C 加總 = misses，compulsory = manifest 的 unique_blocks64 | ✅ |
 | Cost model 手算測試：4/4 PASS；反向測試（改錯預期值）→ 正確 FAIL | ✅ |
@@ -175,11 +180,31 @@ util.{h,cpp}        字串小工具
 - **LRU 到 OPT 的差距**（總 miss 可再減少的比例）：4KiB 31.9%、16KiB 34.1%、64KiB 11.6%、256KiB 5.7% → 小 cache 的 policy 改進空間最大。
 - **BRRIP 能救 thrashing，SRRIP 不行**：B01 在 4-way 時 FIFO/LRU/NRU/SRRIP 都是 100%，BRRIP 61.92%，OPT 44.66%。
 - **抗 scan**：B02 在 4KiB，LRU 58.81% → SRRIP 50.95% → BRRIP 38.40%，幾乎等於 OPT 的 38.08%。
-- **BRRIP 的失效案例 B09**：16KiB 時 6.50%（LRU）→ 36.75%。被踢掉的 block 有 93.8% 進來後從沒被 hit 過（LRU 0.0%、SRRIP 3.1%）：stencil 的 block 馬上會再用到，BRRIP 卻假設新 block 沒用。
+- **BRRIP 的失效案例 B09**：16KiB 時 6.50%（LRU）→ 36.75%。被踢掉的 block 有 93.8% 進來後從沒被 hit 過（LRU 0.0%、SRRIP 3.1%）：stencil 的 block 馬上會再用到，BRRIP 卻假設新 block 沒用。（第 6 階段補充：這只在多條資料流撞進同一個 set 時才發生，見下方。）
 - **週期敏感度**（16KiB，1/8～1/128）：B01 55.9～70.0%、B09 26.2～38.5% → 數值會變，但「救 B01、傷 B09」的結論不變。32 是論文的值，沒有為了結果調整。
 - **排名取決於怎麼加總**：16KiB 時 BRRIP 的平均 miss rate 最低（29.88%，LRU 34.68%），但總 miss 數反而比 LRU 多（2.43M vs 2.36M），因為 B09 有 200 萬次存取 → 報告要說明用哪種平均。
 - **SRRIP 最穩**：四種大小的平均 miss rate 都和 LRU 差不多或略好（最多差 0.7 個百分點）。
 - 加入新 policy 後，用 AMAT 評分的最佳 policy 仍和用 miss 評分相同（40/40）。
+
+**第 6 階段的觀察（XOR indexing）**
+
+事先的預測（由 3C 的 conflict 比例推得）和結果，LRU miss rate：
+
+| 預測 | 結果 | |
+|---|---|---|
+| 16KiB 的 B03、B04、B10 會改善 | 49.25→27.68%、25.50→3.22%、54.00→48.89% | ✅ |
+| 16KiB 的 B01 會改善 | 100→100%，完全沒變 | ❌ |
+| 16KiB 的 B08 會改善 | 37.64→37.75%，沒變 | ❌ |
+| 4KiB 的 B01 不會改善（capacity） | 100→100% | ✅ |
+| B02、B09 沒差別 | LRU 最多差 0.08 個百分點 | ✅（但 BRRIP 的 B09 差很多，見下） |
+
+- **B01 為什麼沒用**：間隔 64 個 block 的 5（9）個 block，XOR 後雖然分開，但其他位置的 block 又補進來，結果仍是同樣 16 個 set、每個剛好 5（9）個。XOR 只是重新排列，沒有用到另外 48 個空的 set。
+- **B08 為什麼沒用**：指標追逐的位址本來就像亂數。連續 200 個不同 block 平均有 22.0 個超出 4-way，LSB 和 XOR 一樣，和純隨機放置（23.1）也差不多 → XOR 只能打散「規律」的衝突。
+- **B04 在 4KiB 意外改善**（25.52→16.08%），儘管 3C 說 conflict = 0：B 的一欄在 LSB 只用到 2 個 set，XOR 剛好平均放進 16 個 set。XOR 甚至贏過全相聯 LRU（28.17%）→ 3C 的 capacity 是「相對於 LRU」，不代表一定省不掉。
+- **整體**：16KiB 總 miss 少 14.3%（LRU），4KiB 少 3.8%，64KiB / 256KiB 幾乎不變（±0.1%）。16KiB 時，換 indexing 的效果大於把 LRU 換成 SRRIP（總 miss 少 5.3%）。
+- **有代價**：B07 在 4KiB 變差（43.99→45.79%）；T05 是手算的反例。
+- **更正第 4 階段對 B09 + BRRIP 的解釋**：B09 同時讀 4 條相隔 32 KiB 以上的資料流，LSB 在四種 config 都把它們放進同一個 set。LRU 有 4 個 way 剛好放得下；BRRIP 的新 block 會互相踢掉。XOR 分開後，BRRIP 在 B09：16KiB 36.75→21.43%、64KiB 29.32→6.50%、256KiB 22.70→3.38%（和 LRU 幾乎相同）→ BRRIP 的失敗是「policy × set mapping」一起造成的。
+- **確認不是實作的假象**：BRRIP 的週期改成 31、33 或真的亂數 1/32，上述結論都不變（64KiB B09：LSB 29.3～29.4%，XOR 6.50%）。
 
 **第 5 階段的觀察（3C，LRU，佔總存取次數的 %）**
 - **同樣是 100% miss，原因可以完全不同**：B01 在 4KiB 是 capacity 97.76%，在 16KiB 是 conflict 97.76%。16KiB 放得下全部，但每一輪循環只用到 64 個 set 裡的 16 個，每個 set 擠 5～9 個 block。

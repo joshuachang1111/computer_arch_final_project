@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # run_tests.sh
-# 用手算的小例子驗證 cost model（規格要求）、每個 policy 的逐筆 hit/miss、3C 分類。
-# 預期值在 tests/expected_cost.txt、expected_policy.txt、expected_3c.txt，
+# 用手算的小例子驗證 cost model（規格要求）、每個 policy 的逐筆 hit/miss、3C 分類、
+# 以及 LSB / XOR indexing。
+# 預期值在 tests/expected_{cost,policy,3c,indexing}.txt，
 # 推導過程寫在 tests/traces/*.trace 的註解裡。
 #
 # 用法：./scripts/run_tests.sh
@@ -83,4 +84,26 @@ done < tests/expected_3c.txt
 
 echo "----------------------------------------"
 echo "3C tests: $cpass passed, $cfail failed"
-[ "$fail" -eq 0 ] && [ "$pfail" -eq 0 ] && [ "$cfail" -eq 0 ]
+
+# ---------- indexing：逐筆比對 set 編號和 hit/miss（LRU） ----------
+ipass=0
+ifail=0
+while read -r trace indexing e_sets e_hits; do
+    case "$trace" in ''|\#*) continue ;; esac
+    file=$(ls tests/traces/"${trace}"_*.trace 2>/dev/null | head -1)
+    if [ -z "$file" ]; then echo "找不到 ${trace} 的 trace 檔"; ifail=$((ifail + 1)); continue; fi
+    expected="$e_sets $e_hits"
+    # -v 每行第 4 欄是 set=N，第 5 欄是 HIT 或 MISS
+    actual=$("$SIM" -c "$CONFIG" -t "$file" -p LRU -i "$indexing" -v --csv 2>&1 >/dev/null \
+             | awk '/^#/ { sub(/^set=/, "", $4); s = s $4; h = h substr($5, 1, 1) } END { print s, h }')
+    if [ "$expected" = "$actual" ]; then
+        result="PASS"; ipass=$((ipass + 1))
+    else
+        result="FAIL (actual $actual)"; ifail=$((ifail + 1))
+    fi
+    printf "%-4s %-4s %-20s %s\n" "$trace" "$indexing" "$expected" "$result"
+done < tests/expected_indexing.txt
+
+echo "----------------------------------------"
+echo "Indexing tests: $ipass passed, $ifail failed"
+[ "$fail" -eq 0 ] && [ "$pfail" -eq 0 ] && [ "$cfail" -eq 0 ] && [ "$ifail" -eq 0 ]

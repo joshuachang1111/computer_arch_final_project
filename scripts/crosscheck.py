@@ -22,14 +22,20 @@ SIM = os.path.join(ROOT, "bin", "cachesim")
 POLICIES = ["FIFO", "LRU", "NRU", "SRRIP", "BRRIP", "OPT"]
 
 
-def simulate(policy, accesses, sets, ways):
+def set_index(block, sets, indexing):
+    """XOR：index 和 tag 最低的幾個 bit 做 XOR（用除法寫，和 C++ 的位移寫法不同）"""
+    index, tag = block % sets, block // sets
+    return index ^ (tag % sets) if indexing == "XOR" else index
+
+
+def simulate(policy, accesses, sets, ways, indexing):
     """accesses = [(block, is_write)]；回傳 (HM 字串, writebacks, dirty_at_end)"""
     cache = [[None] * ways for _ in range(sets)]
     order = [[] for _ in range(sets)]             # FIFO/LRU：way 編號，最前面的先踢
     meta = [[None] * ways for _ in range(sets)]   # NRU：ref bit；RRIP：RRPV
     dirty, out, writebacks, fills = set(), [], 0, 0
     for t, (block, write) in enumerate(accesses):
-        s = block % sets
+        s = set_index(block, sets, indexing)
         lines, m = cache[s], meta[s]
         hit = block in lines
         if hit:
@@ -72,13 +78,13 @@ def simulate(policy, accesses, sets, ways):
     return "".join(out), writebacks, len(dirty)
 
 
-def exhaustive_min_misses(accesses, sets, ways):
+def exhaustive_min_misses(accesses, sets, ways, indexing):
     """窮舉所有可能的 victim 選擇，回傳最少 miss 數"""
     total = 0
     for s in range(sets):
         states = {frozenset(): 0}
         for block, _ in accesses:
-            if block % sets != s:
+            if set_index(block, sets, indexing) != s:
                 continue
             nxt = {}
             for content, cost in states.items():
@@ -122,6 +128,7 @@ def main():
         for n in range(cases):
             sets, ways = rng.choice([1, 2, 4]), rng.choice([1, 2, 3, 4])
             bs = rng.choice([4, 16, 64])
+            indexing = rng.choice(["LSB", "XOR"])
             nblocks = rng.randint(2, 3 * sets * ways + 2)
             with open(cfg, "w") as f:
                 f.write("Address_bits: 32\nBlock_size: %d\nCache_sets: %d\nAssociativity: %d\n" % (bs, sets, ways))
@@ -131,7 +138,7 @@ def main():
                     op, block = rng.choice("LLSM"), rng.randrange(nblocks)
                     f.write("%s 0x%08x\n" % (op, block * bs + rng.randrange(bs)))
                     accesses += [(block, False), (block, True)] if op == "M" else [(block, op == "S")]
-            p = subprocess.run([SIM, "-c", cfg, "-t", trc, "-p", ",".join(POLICIES), "-v", "--csv"],
+            p = subprocess.run([SIM, "-c", cfg, "-t", trc, "-p", ",".join(POLICIES), "-i", indexing, "-v", "--csv"],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, check=True)
             seqs = []
             for line in p.stderr.splitlines():
@@ -144,18 +151,18 @@ def main():
             for pol, seq, row in zip(POLICIES, seqs, rows):
                 r = dict(zip(head, row))
                 got = (seq, int(r["writebacks"]), int(r["dirty_at_end"]))
-                want = simulate(pol, accesses, sets, ways)
+                want = simulate(pol, accesses, sets, ways, indexing)
                 if got != want or int(r["misses"]) != seq.count("M"):
-                    sys.exit("MISMATCH case %d %s (%d sets, %d ways)\n C++   : %s\n Python: %s" % (n, pol, sets, ways, got, want))
+                    sys.exit("MISMATCH case %d %s %s (%d sets, %d ways)\n C++   : %s\n Python: %s" % (n, pol, indexing, sets, ways, got, want))
                 got3 = tuple(int(r[k]) for k in ("compulsory_misses", "capacity_misses", "conflict_misses", "fa_lru_misses"))
                 if got3 != three_c(seq, accesses, sets * ways):
                     sys.exit("3C MISMATCH case %d %s: %s" % (n, pol, got3))
                 if pol == "LRU" and sets == 1 and got3[2] != 0:
                     sys.exit("LRU with one set must have no conflict misses (case %d)" % n)
                 compared += 1
-                if pol == "OPT" and seq.count("M") != exhaustive_min_misses(accesses, sets, ways):
+                if pol == "OPT" and seq.count("M") != exhaustive_min_misses(accesses, sets, ways, indexing):
                     sys.exit("OPT is not minimal in case %d" % n)
-    print("Cross-check: %d cases x %d policies = %d runs match (incl. 3C), OPT minimal in all %d cases"
+    print("Cross-check: %d cases x %d policies = %d runs match (incl. 3C, LSB/XOR), OPT minimal in all %d cases"
           % (cases, len(POLICIES), compared, cases))
 
 
